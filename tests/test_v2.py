@@ -1,3 +1,4 @@
+import tempfile
 import os, tempfile, unittest
 from unittest.mock import patch, Mock
 from engine import initial, handle, photo
@@ -10,6 +11,10 @@ class Agent:
     def structured(self,*args): return self.result
 
 class V2Tests(unittest.TestCase):
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup)
+        env=patch.dict(os.environ,{'SAATI_DATA_DIR':temp.name,'LYZR_MAX_REQUESTS_PER_DAY':'100'})
+        env.start();self.addCleanup(env.stop)
     def test_natural_extraction_interruptions_and_approvals(self):
         ai=Agent(); s=initial(); listings=[]
         def send(text,result=None):

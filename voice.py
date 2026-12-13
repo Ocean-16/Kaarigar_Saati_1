@@ -145,6 +145,10 @@ def present(s,old_stage,canonical,ai,sid,event='chat',direct=False):
     """Return visible/voice reply and separate canonical evidence where useful.
     AI can phrase facts, never decide approval, price or publication."""
     lang=s.get('language','en-IN'); stage=s['stage']; p=s['product']
+    if event=='assistant_task':
+        # Localized task results already contain exact account facts or source evidence.
+        # A stats/search interruption is never a price or publishing approval.
+        return canonical,s.pop('_task_evidence',None),s.pop('_task_language','en-IN'),False
     critical=stage in {'price_confirm','final_confirm'}
     if critical:
         # If a publication failed, do not replace its error with another review.
