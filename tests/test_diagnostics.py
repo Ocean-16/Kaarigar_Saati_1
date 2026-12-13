@@ -1,3 +1,4 @@
+import tempfile
 import os, unittest
 from unittest.mock import patch, Mock
 import requests
@@ -5,6 +6,10 @@ from lyzr import Lyzr, LyzrError
 from engine import initial, handle
 
 class DiagnosticsTests(unittest.TestCase):
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup)
+        env=patch.dict(os.environ,{'SAATI_DATA_DIR':temp.name,'LYZR_MAX_REQUESTS_PER_DAY':'100'})
+        env.start();self.addCleanup(env.stop)
     def test_multiline_and_fenced_json(self):
         a=Lyzr()
         with patch.object(a,'chat',return_value='```json\n{"intent":"chat","reply":"1. PAN\n2. Bank details"}\n```'):

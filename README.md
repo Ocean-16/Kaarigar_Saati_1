@@ -1,10 +1,22 @@
 # Karigar Saati V3
 
+Saati uses Lyzr automatically for spoken and typed conversation when configured. These requests use Lyzr credits. Direct actions such as opening saved listings and approving prices are handled locally. The guided workflow remains available when the chat credentials are absent.
+
 A local student prototype: natural multilingual Lyzr conversation, product onboarding, browser speech, live camera capture, Serper shopping research, explicit price and publication confirmation, SQLite records and local demo listings. No paid plan or additional AI API is required by this code. No live Amazon writes.
+
+## Local photo matching
+
+Run `.venv/bin/python setup_vision.py` once to download the local CLIP and U²-Net models. Clear mismatches, very poor exposure and empty or low-resolution frames prompt a retake. Usable photos are enhanced even when recognition is uncertain. Check the original and enhanced versions before choosing a listing photo.
+
+## Laptop photo demo
+
+Allow camera access, center the product against a plain contrasting background and click **3-second timer** or **Take photo**. Compare the original with the local enhancement and check fine edges and colours. Use **Retake**, **Use original** or **Use enhanced**. Both versions come from the same webcam frame. Product matching always checks the original. The approved image is used for the listing and its zoomed view.
+
+The local ONNX model separates the subject from the background. A distracting background is softened only when a reliable mask is available. The original capture remains selectable. The enhancement preview stores edit settings and hashes, without storing the unapproved photo.
 
 ## Start (macOS/Linux)
 
-Unzip and open Terminal in `karigar-saati`. Run `./run.sh`. Open http://127.0.0.1:8000. Python 3.10+ required. The script creates `.env` from `.env.example` if absent. Stop with Ctrl+C, edit `.env` locally, and restart.
+Unzip and open Terminal in `karigar-saati`. Run `./run.sh`. Open [Saati](http://localhost:8000/). Python 3.10+ required. The script creates `.env` from `.env.example` if absent. Stop with Ctrl+C, edit `.env` locally, and restart.
 
 ```env
 LYZR_API_KEY=your_lyzr_key
@@ -13,7 +25,29 @@ SERPER_API_KEY=your_free_serper_key
 SERPER_MAX_REQUESTS=100
 ```
 
-Never share or commit keys. Use your existing Lyzr account and only a free Serper allowance if eligible; no paid top-ups or card. Serper advertises 2,500 introductory queries without a card (https://serper.dev/); availability and terms may change. The app defaults to a persistent 100 Serper request cap, maximum 2,500, and no local Lyzr request cap. Failures count, no automatic retries. The Serper counter tracks attempts per data directory. Check account credits and never enable paid top-ups. Uploads may have separate charges. If a key is blank, that service is not called. No live calls were made in tests.
+Never share or commit keys. Use your existing Lyzr account and only a free Serper allowance if eligible; no paid top-ups or card. Serper advertises 2,500 introductory queries without a card (https://serper.dev/); availability and terms may change. The app defaults to a persistent 100 Serper request cap, maximum 2,500, and no local Lyzr request cap by default. Leave `LYZR_MAX_REQUESTS_PER_DAY` blank for unlimited local requests. A positive number enables an optional daily budget. Failures count, no automatic retries. The Serper counter tracks attempts per data directory. Check account credits and never enable paid top-ups. Uploads may have separate charges. If a key is blank, that service is not called. No live calls were made in tests.
+
+## Signing in and trying the demo
+
+1. Choose English or one of the 22 scheduled Indian languages. The main PIN fields have 14 translations including English. Spoken code checking and guidance support English, Hindi, Assamese and Telugu with the appropriate models. Other languages use English guidance and allow typed codes while retaining your chat language. Create a four-digit PIN and save the eight-digit account number. This prototype has no PIN recovery. Keep your PIN private.
+2. Choose **Continue with my PIN**. Read the displayed code aloud and stop the recording. If audio is unavailable, open **Can’t use the microphone?** and type the displayed digits. Both methods check the same challenge on the server. The code expires after two minutes. Three unsuccessful attempts lock the check for 15 minutes. Three incorrect PINs also pause sign-in for 15 minutes.
+3. Choose **Previous products & sales**, **Sell a new product**, **Ask another question**, or open the photo studio. Use **My listings** to revisit a private preview. Sales totals use recorded sales only. The simulated checkout creates no sales.
+4. For a supplier search, choose **Raw-material prices** in chat and give the material, unit and location. Set `TAVILY_API_KEY` in `.env` to enable this search. It sends those details to Tavily and caches results for six hours. The default allowance is 50 attempts per UTC month. Supplier snippets may have different grades, selling units and dates. Saati keeps these separate from product comparisons and preserves the listing draft.
+
+Opening the root URL again signs out the session. Use the in-app links to move between the studio, listings and home. Sessions last 30 minutes. For a custom HTTPS host set `SAATI_ORIGIN` to its exact origin. Drafts, photos and listings belong to the verified account. Earlier anonymous records stay in the original database without assignment to a new account. Keep the ignored data directory private, including the PIN and voice keys. Use test data only.
+
+### Local speech setup on a new machine
+
+After the initial setup, install the optional voice dependencies and models once from this folder.
+
+```sh
+.venv/bin/python -m pip install -r requirements-speaker.txt
+.venv/bin/python setup_voice.py
+```
+
+This downloads verified Silero VAD, WeSpeaker and multilingual Whisper base files into `.models`. A matching cached Whisper file is reused. Install the dependencies and models before starting the server for local microphone checks. The four-digit recognizer prefers dedicated Whisper files under `whisper/` and an optional trusted SraVaani model under `asr/` in `SAATI_VOICE_MODELS`. English, Hindi and Telugu can use Whisper base. Assamese speech recognition requires the separate regional model. Typed code entry works in every language. Guidance uses a verified MMS pack under `SAATI_TTS_MODELS` if available, or a matching local device voice. The separate conversation microphone uses browser speech recognition.
+
+Speaker comparison is optional. With consent, three different 3–15 second recordings produce a locally encrypted profile that expires after 30 days. The clips are discarded. You can remove the profile in settings. Spoken code recordings can also be compared with your enrolled profile. The similarity score is experimental and cannot authenticate anyone. Use this PIN prototype for demos only.
 
 ## Lyzr Studio
 
@@ -23,19 +57,34 @@ Voice confirmations: price and full listing are separate turns, with strict lite
 
 ## Workflow
 
-Chat/Speak -> general conversation, or sell -> Lyzr extracts multiple explicitly stated fields, asks for missing information -> photo -> local sharpness/size check -> optional Lyzr vision -> Serper Google Shopping search -> price selection -> price confirmation -> complete review -> final confirmation -> local listing link. Product details are stored locally. Edits invalidate price and photo approval and rerun research (cached for 24 hours). General questions can interrupt the draft. The backend sends recent conversation and local records to Lyzr; avoid sensitive information. Photo is sent to Lyzr only if the optional vision endpoint is configured and a capture is explicitly confirmed.
+Saati extracts multiple details from conversation, compares similar products after photo selection and asks separately for approval of the price and the full preview. Recent conversation, local records and the selected photo description may be sent to Lyzr. Avoid sharing sensitive information.
 
-Market research uses one Serper shopping query per uncached product, requests India results, filters INR prices and product/category terms, removes duplicate links and shows up to five candidates with price/link/retrieval date. Median and range are computed by Python. Results are asking prices, not verified identical products or real demand/sales; non-English titles or mismatched descriptions may produce no results. If unavailable, only an explicitly labeled cost-based 25% markup example is shown. No scraping, no invented results. The market evidence is also available to Lyzr in subsequent conversation. API results are cached 24 hours in local SQLite. After photo research, the same Lyzr agent narrates the authoritative market results in the chosen language; raw results and links remain under Details and sources. If Lyzr narration fails or adds unsupported numeric values, the backend uses the English evidence. Sales and operation results use the same narration path where applicable. Extra Lyzr calls also use provider credits.
+Market research uses one Serper shopping query per uncached product, requests India results, filters INR prices and product/category terms, removes duplicate links and shows up to five candidates with price/link/retrieval date. Median and range are computed by Python. Results are asking prices, not verified identical products or real demand/sales; non-English titles or mismatched descriptions may produce no results. If unavailable, only an explicitly labeled cost-based 25% markup example is shown. No scraping, no invented results. The market evidence is also available to Lyzr in subsequent conversation. API results are cached 24 hours in local SQLite. Saati summarizes up to three comparisons and keeps source links under Details and sources. The suggested price is the higher of the median asking price and making cost plus 25%, before other expenses.
 
-Optional image analysis: configure `LYZR_ASSET_UPLOAD_URL`, `LYZR_ASSET_FILE_FIELD`, `LYZR_ASSET_CHAT_FIELD` only using verified values from your Lyzr deployment. The v3 chat API supports referenced assets, but this adapter's upload contract is unverified against live Lyzr; without it the app performs only local size/sharpness checks. It does not claim semantic image analysis. Photos are resized and EXIF stripped before upload.
+For optional [Gemini photo analysis](https://ai.google.dev/gemini-api/docs/image-understanding), set GEMINI_API_KEY in the private .env and restart Saati. GEMINI_VISION_MODEL defaults to gemini-3.5-flash-lite. With the key configured, the camera toggle is on by default. Each eligible capture sends Google a JPEG up to 960 pixels on the longest side and the product name. Uncheck before capture for local processing only. Provider charges may apply. Saati applies the suggested exposure, sharpening and background edits locally. Selecting the image reuses the analysis. Missing credentials or a service failure use local enhancement.
 
 Amazon boundary: local demo only. Real seller authorization, eligible account holder, SP-API, category-specific Product Type Definitions, validated attributes and hosted images, listing status and actual URL are future work. No fabricated Amazon URL or real sales. Optional captured fields are generic, not a complete Amazon listing schema. Demo link accessible only in the browser session that created it. Sales are distinct from listings; no Amazon order sync. Do not use for real seller data or public hosting. Server is loopback only, serialized for local demo; data and keys are not included in ZIP.
 
 ## Tests
 
-`python -m unittest discover -s tests -v` from project folder. Tests use mock Lyzr and Serper results, plus real local HTTP workflow. No credentials required. Browser speech and live API functionality must be tested separately. Run `node tests/test_voice_ui.js` if Node.js is installed to simulate the listening/speaking lifecycle; it does not use real microphone/audio services.
+Run `.venv/bin/python -m unittest discover -s tests -v` from the project folder. Run the UI checks with `for file in tests/test*js; do node "$file"; done`. Set `SAATI_TEST_IMAGES` to a directory containing TeddyBear.jpg, toy-car.jpg, pot.jpg and Silk_saree.jpg for the optional photo test. Tests use mock Lyzr and Serper results, plus real local HTTP workflow. No credentials required. Browser speech and live API functionality must be tested separately. Run `node tests/test_voice_ui.js` if Node.js is installed to simulate the listening/speaking lifecycle; it does not use real microphone/audio services.
 
 ## V3.1 diagnostic update
 The chat path distinguishes invalid JSON, empty or malformed responses, request timeouts, network errors and HTTP status errors. Terminal warnings contain a diagnostic code and HTTP status only, not credentials or raw replies. List replies with literal line breaks inside JSON strings are accepted. The backend also accepts a JSON object as the API response payload. No automatic retries are added. Keep the existing .env and data/ directory when upgrading so credentials, saved drafts and Serper usage counts are preserved. Provider quotas still apply.
 
-Camera capture requires HTTPS or localhost and browser permission. On a phone, use HTTPS. The photo step opens a live preview, with Retake and Use this photo. The UI has no file picker. The server accepts image bytes and cannot verify their origin. Ask for “my listings” to open saved products. Home, typing a message and tapping the microphone on a listing return to the conversation.
+Camera capture requires HTTPS or localhost and browser permission. On a phone, use HTTPS. The photo step opens a live preview, with Take photo and a 3-second timer. Listing photos use the camera only. The standalone photo studio has a separate file picker. The server accepts image bytes and cannot verify their origin. Ask for “my listings” to open saved products. Home, typing a message and tapping the microphone on a listing return to the conversation.
+
+## Amazon India sandbox test
+
+Copy .env.amazon.example to .env.amazon if needed. Enter the sandbox client ID, client secret and refresh token locally. The application ID is optional and is never sent. Use a sandbox seller ID if supplied. The default TESTSELLER is a placeholder. After price approval, the artisan can enter a display name and confirm the complete draft. The app automatically tests Amazon’s static sandbox and opens the private preview. If Amazon is unavailable the preview remains available. Select **Test Amazon connection** on the preview to retry. Settings are read on each test. Set SAATI_DISABLE_AMAZON=1 to disable all automatic and manual calls. Keep MARKETPLACE_MODE=demo.
+
+This exchanges the refresh token for a temporary access token and calls the static [Listings Items sample](https://github.com/amzn/selling-partner-api-models/blob/main/models/listings-items-api-model/listingsItems_2021-08-01.json) using the [Amazon sandbox](https://developer-docs.amazon/sp-api/docs/sp-api-sandbox). The test sends no artisan data, cannot validate the actual product and never creates a public listing. Do not share either .env file or include them in project archives.
+
+
+The private preview displays the capture and a zoomed detail, customer-facing specifications, and the artisan story when supplied. Delivery in 5–7 days is an example. Add to Cart saves a per-product count in this browser tab. Buy Now and the cart review simulate checkout without creating orders, charging money or changing stock. The sample submission ID belongs to the sandbox fixture and may be identical across previews.
+
+## One-click photo studio
+
+Open **Enhance a photo** from the welcome screen or visit /enhance. Choose or drop one JPEG, PNG or WebP (up to 8 MB and 20 megapixels), then select **Auto-Enhance**. Download the resulting JPEG from the before-and-after view. The output fits within 1800 pixels on the longest side. The browser renders the edits with Canvas when supported, with a local Python fallback. This standalone tool does not attach images to drafts. The listing flow uses fresh camera captures and has its own download link.
+
+With GEMINI_API_KEY configured, Auto-Enhance sends a reduced copy to Gemini for analysis. If the service is unavailable, Saati falls back to local edits. Speed and provider costs depend on your device and API account.

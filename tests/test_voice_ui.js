@@ -7,14 +7,21 @@ let recs=[],utterances=[],requests=[],timers=new Map(),nextTimer=0;
 class Rec {constructor(){recs.push(this)}start(){this.started=true}abort(){this.aborted=true}}
 class Utterance{constructor(text){this.text=text}}
 const ss={getVoices:()=>[{lang:'en-IN'}],speak:u=>utterances.push(u),cancel(){}};
-const base={stage:'chat',product:{},history:[],revision:0,language:'en-IN',lyzr:true};
+const base={auto_enhance:true,stage:'chat',product:{},history:[],revision:0,language:'en-IN',lyzr:true};
 const fetch=async(path,opts)=>{if(path==='/api/state')return {ok:true,json:async()=>base};let body=JSON.parse(opts.body);requests.push(body);return {ok:true,json:async()=>({...base,revision:requests.length,reply:'I understand.',speech_language:'en-IN',history:[{role:'assistant',text:'I understand.',language:'en-IN'}]})}};
 const window={SpeechRecognition:Rec,SpeechSynthesisUtterance:Utterance,speechSynthesis:ss,addEventListener(){}};
 const context={document,window,SpeechSynthesisUtterance:Utterance,fetch,console,setTimeout:(fn,delay)=>{const id=++nextTimer;timers.set(id,{fn,delay});return id},clearTimeout:id=>timers.delete(id),URL:{},FileReader:class{}};
 vm.createContext(context);vm.runInContext(fs.readFileSync('static/app.js','utf8'),context);
+const choices=id=>$(id).children.map(option=>option.value);
+assert.equal(new Set(choices('accountLanguage')).size,23);
+for(const id of ['accessLanguage','startLanguage','voiceLanguage'])
+ assert.deepEqual(choices(id),choices('accountLanguage'));
 const flush=()=>new Promise(r=>setImmediate(r));function runTimer(){const pair=[...timers].sort((a,b)=>a[1].delay-b[1].delay)[0];assert(pair,'expected timer');timers.delete(pair[0]);pair[1].fn()}
 (async()=>{await flush();$('voiceMode').onclick();assert.equal(utterances.length,1);assert.equal(recs.length,0,'no mic during greeting');utterances.at(-1).onend();runTimer();assert.equal(recs.length,1);assert.equal(recs[0].started,true);
- const handler=recs[0].onresult;const event={resultIndex:0,results:[Object.assign([{transcript:'I made baskets'}],{isFinal:true})]};handler(event);handler(event);await flush();assert.equal(requests.length,1,'send once');assert.equal(requests[0].voice,true);assert.equal(requests[0].expected_revision,0);assert.equal(requests[0].expected_stage,'chat');assert.equal(recs[0].aborted,true);assert.equal(utterances.length,2);assert.equal(recs.length,1,'no mic during response');utterances.at(-1).onend();runTimer();assert.equal(recs.length,2,'resume automatically');const stale=recs[1].onresult;$('voicePause').onclick();assert.equal(recs[1].aborted,true);stale(event);await flush();assert.equal(requests.length,1,'paused callback ignored');let stops=0;
+ const handler=recs[0].onresult;const event={resultIndex:0,results:[Object.assign([{transcript:'I made baskets'}],{isFinal:true})]};handler(event);handler(event);await flush();assert.equal(requests.length,1,'send once');assert.equal(requests[0].voice,true);assert.equal(requests[0].expected_revision,0);assert.equal(requests[0].expected_stage,'chat');assert.equal(recs[0].aborted,true);assert.equal(utterances.length,2);assert.equal(recs.length,1,'no mic during response');utterances.at(-1).onend();runTimer();assert.equal(recs.length,2,'resume automatically');const stale=recs[1].onresult;$('voicePause').onclick();assert.equal(recs[1].aborted,true);stale(event);await flush();assert.equal(requests.length,1,'paused callback ignored');assert.equal(requests[0].use_ai,true);
+ await context.send('How can I store silk?');
+ assert.equal(requests.at(-1).use_ai,true);
+ let stops=0;
  window.navigator={mediaDevices:{getUserMedia:async constraints=>{
   assert.equal(constraints.audio,false);
   assert.equal(constraints.video.facingMode.ideal,'environment');
@@ -26,13 +33,46 @@ const flush=()=>new Promise(r=>setImmediate(r));function runTimer(){const pair=[
  context.fetch=async()=>({ok:true,json:async()=>({...base,stage:'photo'})});
  await context.send('basket');await flush();
  assert.equal($('camera').hidden,false);
- $('capture').onclick();assert.equal(stops,1);
+ await $('capture').onclick();assert.equal(stops,1);
  assert.equal($('sendPhoto').hidden,false);
  await $('openCamera').onclick();assert.equal($('sendPhoto').hidden,true);
  $('capture').onclick();assert.equal(stops,2);
+ context.fetch=async()=>({ok:true,json:async()=>({...base,stage:'photo',reply:'This looks more like a toy.'})});
+ await $('sendPhoto').onclick();
+ assert.equal($('preview').hidden,true);
+ assert.equal($('sendPhoto').hidden,true);
+ assert.equal($('openCamera').textContent,'Retake photo');
+ assert.match($('cameraStatus').textContent,/toy/);
+ await $('openCamera').onclick();$('capture').onclick();
  context.fetch=fetch;
  await $('sendPhoto').onclick();assert.equal(requests.at(-1).image,'frame');
+ assert.equal(requests.at(-1).verify_photo,undefined);
  assert.equal($('preview').hidden,true);
+ assert.equal(requests.at(-1).enhanced_digest,undefined);
+ vm.runInContext("state.stage='photo'",context);
+ await context.openCamera();
+ context.fetch=async()=>({ok:true,json:async()=>({retake:true,tip:'The picture looks blurry. Hold still.'})});
+ await $('capture').onclick();
+ assert.match($('cameraStatus').textContent,/blurry/);
+ assert.equal($('sendPhoto').hidden,true);
+ assert.equal($('enhancedOption').hidden,true);
+ await $('openCamera').onclick();
+ context.fetch=async path=>{
+  assert.equal(path,'/api/enhance');
+  return {ok:true,json:async()=>({enhanced:'processed',digest:'abc',blurred:true,analysis:'gemini'})};
+ };
+ $('timerCapture').onclick();
+ assert.match($('cameraStatus').textContent,/3/);
+ runTimer();runTimer();runTimer();await flush();
+ assert.equal($('enhancedOption').hidden,false);
+ assert.match($('editNote').textContent,/Gemini analysis.*softened/);
+ assert.equal($('enhancedPhoto').src,'data:image/jpeg;base64,processed');
+ context.fetch=fetch;
+ await $('useEnhanced').onclick();
+ assert.equal(requests.at(-1).enhanced_digest,'abc');
+ assert.equal(requests.at(-1).image,'frame');
+ assert.equal($('comparePhotos').hidden,true);
+ console.log('PASS: timer, original and enhanced photo choices');
  window.navigator.mediaDevices.getUserMedia=async()=>{throw {name:'NotAllowedError'}};
  vm.runInContext("state.stage='photo'",context);
  await context.openCamera();

@@ -76,7 +76,9 @@ LABELS={
 def readback(stage,p,language):
     if language not in TEMPLATES: return None
     t=TEMPLATES[language]; l=LABELS[language]
-    if stage=='price_confirm': return t[0].format(price=f"{p['price']:g}",warning=l[9] if p['price']<p['cost'] else '')
+    if stage=='price_confirm':
+        cost=f"{l[3]} {p['cost']:g}. "
+        return cost+t[0].format(price=f"{p['price']:g}",warning=l[9] if p['price']<p['cost'] else '')
     if stage=='final_confirm':
         vals=[p['name'],p['material'],p['story'] or l[8],f"{p['cost']:g}",p['quantity'],p['category'],f"{p['price']:g}"]
         details='; '.join(f'{label}: {value}' for label,value in zip(l,vals))
@@ -145,7 +147,16 @@ def present(s,old_stage,canonical,ai,sid,event='chat',direct=False):
     """Return visible/voice reply and separate canonical evidence where useful.
     AI can phrase facts, never decide approval, price or publication."""
     lang=s.get('language','en-IN'); stage=s['stage']; p=s['product']
+    if event=='assistant_task':
+        # Localized task results already contain exact account facts or source evidence.
+        # A stats/search interruption is never a price or publishing approval.
+        return canonical,s.pop('_task_evidence',None),s.pop('_task_language','en-IN'),False
     critical=stage in {'price_confirm','final_confirm'}
+    if critical and event=='question' and stage==old_stage:
+        # Answer the interruption without replaying the entire review.
+        # This answer cannot grant a new approval or switch its language.
+        allowed=bool(s.get('approval_voice') and s.get('approval_language')==lang)
+        return canonical,None,lang,allowed
     if critical:
         # If a publication failed, do not replace its error with another review.
         if canonical.startswith('I could not publish'): critical=False
@@ -166,7 +177,7 @@ def present(s,old_stage,canonical,ai,sid,event='chat',direct=False):
         return TEMPLATES[lang][4],canonical,lang,False
     # Rephrase authoritative tool events using the SAME Saati agent. Do not spend
     # a second call on ordinary model-generated replies. Always retain raw evidence.
-    if event in {'photo','records','operation'} and ai.ready:
+    if event in {'photo','records','operation'} and lang!='en-IN' and ai.ready:
         try:
             import json
             prompt=('You are Saati speaking aloud to the artisan. Explain the following backend result in '+lang+' in simple natural language. '

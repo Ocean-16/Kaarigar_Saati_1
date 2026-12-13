@@ -1,3 +1,12 @@
 requests>=2.32,<3
 Pillow>=10.4,<13
 python-dotenv>=1.0,<2
+
+onnxruntime>=1.21,<2
+tokenizers>=0.21,<1
+numpy>=2,<3
+
+webauthn==2.8.0
+cryptography>=46,<50
+imageio-ffmpeg>=0.6,<1
+soundfile>=0.13,<1

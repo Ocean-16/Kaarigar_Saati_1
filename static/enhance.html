@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Photo enhancer · Karigar Saati</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/enhance.js"></script>
+</head>
+<body data-provider="{{provider}}">
+<header>
+  <a class="brand" href="/home"><span class="mark">K</span><span>Karigar <strong>Saati</strong><small>Your craft companion</small></span></a>
+  <a href="/home">Back to Saati</a>
+</header>
+<main class="studio">
+  <p class="eyebrow">PHOTO STUDIO</p>
+  <h1>Enhance a photo</h1>
+  <p>Bring out the details of your craft and soften distracting backgrounds.</p>
+  <input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+  <button id="drop" type="button">
+    <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <rect x="4" y="7" width="31" height="27" rx="5"/><circle cx="13" cy="15" r="3"/>
+      <path d="M5 29l9-8 6 5 7-9 8 9M31 5h8M35 1v8"/>
+    </svg>
+    <strong id="dropLabel">Choose a photo or drop it here</strong>
+    <small>JPEG, PNG or WebP · Up to 8 MB</small>
+  </button>
+  <div class="studioPair" id="pair" hidden>
+    <figure><figcaption>Before</figcaption><img id="before" alt="Original photo"></figure>
+    <figure id="afterPanel" hidden><figcaption>After</figcaption><img id="after" alt="Enhanced photo"></figure>
+  </div>
+  <p id="progress" role="status" aria-live="polite"></p>
+  <button id="enhanceBtn" type="button" disabled>✦ Auto-Enhance</button>
+  <a class="savePhoto" id="download" download="saati-enhanced.jpg" hidden>↓ Download enhanced photo</a>
+  <p class="note" id="privacy"></p>
+</main>
+</body>
+</html>

@@ -54,10 +54,22 @@ def research(product):
 
 
 def report(m,cost):
-    if not m.get('items'):
-        return 'Current competitor prices are unavailable. No prices have been invented. A cost-only example is ₹%g (25%% above making cost, before other expenses).' % round(cost*1.25,2)
-    lines=['Possible comparable products from search results (not independently verified):']
-    for x in m['items']: lines.append(f"{x['name']} — ₹{x['price']:g} — {x['url']}")
-    lines.append(f"Retrieved: {m['retrieved_at']}. Search price range ₹{m['low']:g}–₹{m['high']:g}; median ₹{m['median']:g}. These are asking prices, not sales or demand data.")
-    lines.append(f"A starting price to consider is ₹{max(cost,m['median']):g}, before accounting for fees, shipping, packaging and profit. Check comparability first.")
-    return '\n'.join(lines)
+    items=m.get('items',[])
+    if not items:
+        reason=('I couldn’t find similar items with clear prices.' if m.get('status')=='no_prices'
+                else 'I couldn’t check other sellers’ prices right now.')
+        suggestion=round(cost*1.25,2)
+        return (f'{reason} Your making cost is ₹{cost:g} per item. '
+                f'Adding 25% gives ₹{suggestion:g} as a starting point. '
+                'Allow for packaging, shipping and fees before you decide.')
+    count=len(items)
+    prices=(f'One possible match is listed for ₹{m["low"]:g}.' if count==1 else
+            f'I found {count} possible matches priced from ₹{m["low"]:g} to ₹{m["high"]:g}. '
+            f'The middle price is ₹{m["median"]:g}.')
+    examples='\n'.join(f'• {x["name"]}'+(f' at {x["source"]}' if x.get('source') else '')+
+                       f' — ₹{x["price"]:g}' for x in sorted(items,key=lambda x:x['price'])[:3])
+    suggestion=max(round(cost*1.25,2),round(m['median'],2))
+    return (f'{prices} These are asking prices from {m["retrieved_at"][:10]}. Actual sales may differ.\n'
+            f'{examples}\n\nYou spend ₹{cost:g} to make one. Consider ₹{suggestion:g} per item, '
+            f'leaving ₹{round(suggestion-cost,2):g} before packaging, shipping and fees. '
+            'I used the higher of the middle price and your cost plus 25%.')
