@@ -25,7 +25,12 @@ from dataclasses import asdict
 from material_market import configured as material_search_configured
 
 ROOT=Path(__file__).resolve().parent
-load_dotenv(ROOT/'.env')
+HOSTED=os.getenv('VERCEL')=='1'
+if HOSTED:
+    os.environ['SAATI_DATA_DIR']='/tmp/saati'
+else:
+    load_dotenv(ROOT/'.env')
+POSTGRES=HOSTED and bool(os.getenv('DATABASE_URL'))
 DATA=Path(os.environ.get('SAATI_DATA_DIR',str(ROOT/'data'))); DATA.mkdir(parents=True,exist_ok=True)
 os.environ.setdefault('HF_MODULES_CACHE',str(DATA/'hf-modules'))
 os.environ.setdefault('NUMBA_CACHE_DIR',str(DATA/'numba-cache'))
@@ -34,6 +39,9 @@ DB=DATA/'saati.db'; LOCK=threading.RLock(); MAX_BODY=12*1024*1024
 Image.MAX_IMAGE_PIXELS=20_000_000
 
 def connect():
+    if POSTGRES:
+        from cloud import postgres
+        return postgres()
     db=sqlite3.connect(DB,timeout=15)
     db.row_factory=sqlite3.Row
     db.execute('PRAGMA secure_delete=ON')
@@ -41,6 +49,9 @@ def connect():
 
 def init_db():
     with connect() as db:
+        if POSTGRES:
+            db.lock('saati-schema')
+            db.execute('CREATE TABLE IF NOT EXISTS product_photos (name TEXT PRIMARY KEY, owner TEXT NOT NULL, image BYTEA NOT NULL)')
         db.executescript('''CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY,state TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS listings (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS sales (id INTEGER PRIMARY KEY,owner TEXT NOT NULL,name TEXT NOT NULL,quantity INTEGER NOT NULL,total REAL NOT NULL);''')
@@ -48,7 +59,17 @@ def init_db():
         accounts.initialize(db)
         speaker_service.initialize(db)
         db.execute('DELETE FROM speaker_profiles WHERE expires<=?',(time.time(),))
-init_db()
+_ready=False
+def ensure_db():
+    global _ready
+    if not _ready:
+        with LOCK:
+            if not _ready:
+                init_db()
+                _ready=True
+
+if not HOSTED:
+    ensure_db()
 
 def get_state(db,sid):
     row=db.execute('SELECT state FROM sessions WHERE id=?',(sid,)).fetchone()
@@ -173,6 +194,7 @@ class Handler(BaseHTTPRequestHandler):
             body=json.loads(self.rfile.read(length))
             if not isinstance(body,dict): raise ValueError('Invalid request.')
             with LOCK,connect() as db:
+                if POSTGRES: db.lock('identity:'+self.sid)
                 if path=='/api/account/pin':
                     if body.get('kind')=='register':
                         self.sid,self.actor=accounts.pin_register(db,self.sid,body.get('pin'),body.get('confirmation'),body.get('name',''),DATA)
@@ -241,6 +263,11 @@ class Handler(BaseHTTPRequestHandler):
         sid=cookie['saati'].value if 'saati' in cookie else ''
         self.new_cookie=not bool(re.fullmatch('[0-9a-f]{64}',sid)); return secrets.token_hex(32) if self.new_cookie else sid
     def send(self,status,body,typ='application/json; charset=utf-8'):
+        if HOSTED and typ.startswith('text/html'):
+            if isinstance(body,bytes): body=body.decode('utf-8')
+            body=body.replace('<body ', '<body data-hosted="true" ',1)
+            if not POSTGRES:
+                body=body.replace('</header>','</header><p class="demo-notice">Temporary demo · Use sample data only. Accounts and photos may reset.</p>',1)
         if typ.startswith('text/html') and not (Path(os.getenv('SAATI_TTS_MODELS','.models/mms'))/'manifest.json').is_file():
             if isinstance(body,bytes): body=body.decode('utf-8')
             body=body.replace('<body ', '<body data-speech="device" ',1)
@@ -253,17 +280,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.sid=self.session(); path=urlparse(self.path).path
         if not self.valid_host(path): return
-        with connect() as db:
-            who=accounts.account(db,self.sid)
-            self.actor=who["id"] if who else None
         if path=='/favicon.ico': return self.send(204,b'','image/x-icon')
-        if path=='/':
+        if path=='/' and not self.new_cookie:
             # Opening the application again requires a fresh spoken check.
             with LOCK,connect() as db:
                 accounts.logout(db,self.sid)
         if path in {'/','/style.css','/app.js','/guidance.js','/access.js','/account.js','/tasks.js','/task-copy.json'}:
             name={'/':'index.html','/style.css':'style.css','/app.js':'app.js','/guidance.js':'guidance.js','/access.js':'access.js','/account.js':'account.js','/tasks.js':'tasks.js','/task-copy.json':'task-copy.json'}[path]
             return self.send(200,(ROOT/'static'/name).read_bytes(),{'index.html':'text/html; charset=utf-8','style.css':'text/css','app.js':'application/javascript','guidance.js':'application/javascript','access.js':'application/javascript','account.js':'application/javascript','tasks.js':'application/javascript','task-copy.json':'application/json; charset=utf-8'}[name])
+        with connect() as db:
+            who=accounts.account(db,self.sid)
+            self.actor=who['id'] if who else None
         if path=='/api/account':
             with connect() as db: return self.send(200,self.account_view(db))
         if self.headers.get('Sec-Fetch-Mode')=='navigate' and (path in {'/home','/enhance','/listings'} or path.startswith('/listing/')):
@@ -296,7 +323,10 @@ class Handler(BaseHTTPRequestHandler):
             with connect() as db:
                 s=get_state(db,self.actor); ls,_=records(db,self.actor)
                 allowed=s['product'].get('photo')==name or any(x['product'].get('photo')==name for x in ls)
-            if allowed and (UPLOADS/name).is_file(): return self.send(200,(UPLOADS/name).read_bytes(),'image/jpeg')
+                if allowed and POSTGRES:
+                    row=db.execute('SELECT image FROM product_photos WHERE name=? AND owner=?',(name,self.actor)).fetchone()
+                    if row: return self.send(200,row['image'],'image/jpeg')
+            if allowed and not POSTGRES and (UPLOADS/name).is_file(): return self.send(200,(UPLOADS/name).read_bytes(),'image/jpeg')
         if path=='/listings' or re.fullmatch(r'/listing/[a-f0-9]{32}',path):
             with connect() as db: listings,_=records(db,self.actor)
             esc=lambda x:html.escape(str(x),quote=True)
@@ -339,6 +369,7 @@ class Handler(BaseHTTPRequestHandler):
                 body=json.loads(self.rfile.read(length))
                 if not isinstance(body,dict): raise ValueError('Invalid code request.')
                 with LOCK,connect() as db:
+                    if POSTGRES: db.lock('code:'+self.actor)
                     if self.has_access(db): return self.send(200,self.access_view(db))
                     # Another login for this account must not share a completed code grant.
                     if access.status(db,self.actor)['verified']:
@@ -406,6 +437,7 @@ class Handler(BaseHTTPRequestHandler):
                                (json.dumps(result),listing_id,self.actor))
                 return self.send(200,result)
             with LOCK,connect() as db:
+                if POSTGRES: db.lock('draft:'+self.actor)
                 if not self.has_access(db):
                     return self.send(403,{"error":"Please repeat the spoken code before continuing.","access_required":True})
                 s=get_state(db,self.actor)
@@ -450,7 +482,7 @@ class Handler(BaseHTTPRequestHandler):
                         if isinstance(artisan,str) and artisan.strip():
                             x['artisan']=artisan.strip()[:80]
                         x['sandbox']=sandbox_test()
-                        db.execute('INSERT INTO listings VALUES (?,?,?)',(x['id'],self.actor,json.dumps(x,ensure_ascii=False)))
+                        db.execute('INSERT INTO listings (id,owner,data) VALUES (?,?,?)',(x['id'],self.actor,json.dumps(x,ensure_ascii=False)))
                         s['_navigate']=x['url']
                         s['_sample']=x['sandbox']
                     action=decision(msg,s.get('language','en-IN')) if old_stage in {'price_confirm','final_confirm'} else None
@@ -496,8 +528,10 @@ class Handler(BaseHTTPRequestHandler):
                         reply=photo(s,name,file,ai,self.actor,dim,issue,observation=(plan or {}).get('observation'))
                         if selected and s['product'].get('photo')==name:
                             file.write_bytes(selected)
+                        if POSTGRES and s['product'].get('photo')==name:
+                            db.execute('INSERT INTO product_photos VALUES(?,?,?)',(name,self.actor,selected or original))
                     finally:
-                        if s['product'].get('photo')!=name: file.unlink(missing_ok=True)
+                        if POSTGRES or s['product'].get('photo')!=name: file.unlink(missing_ok=True)
                     if s['stage']=='photo': ai.enabled=False
                 if s['stage']!='photo': s.pop('preview_plan',None)
                 navigate=s.pop('_navigate',None)
@@ -554,6 +588,10 @@ def main():
     with server:
         print(f'Karigar Saati: {accounts.origin()}/',flush=True)
         server.serve_forever()
+
+if HOSTED:
+    from cloud import make_app
+    app=make_app(Handler,ensure_db)
 
 if __name__=='__main__':
     main()

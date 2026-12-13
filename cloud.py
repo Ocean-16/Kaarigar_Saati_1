@@ -1,0 +1,97 @@
+"""Vercel WSGI bridge and PostgreSQL support for Saati."""
+import io
+import os
+from contextlib import contextmanager
+from flask import Flask, request, Response
+
+class Postgres:
+    """Adapt the small set of SQLite-specific statements used by Saati."""
+    replacements = {
+        'pin_ip_limits': 'bucket failures until',
+        'passkey_ceremonies': 'session kind challenge account name expires',
+        'access_login_grants': 'session account expires',
+        'access_challenges': 'session challenge code expires attempts locked_until verified_until',
+        'speaker_profiles': 'account encrypted expires notice',
+    }
+
+    def __init__(self, conn):
+        self.conn = conn
+
+    def commit(self):
+        self.conn.commit()
+
+    def executescript(self, script):
+        for sql in script.split(';'):
+            if sql.strip():
+                self.execute(sql.strip())
+
+    def execute(self, sql, args=()):
+        if sql.startswith('CREATE TABLE'):
+            sql = sql.replace(' BLOB', ' BYTEA').replace(' REAL', ' DOUBLE PRECISION')
+            sql = sql.replace('listings (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL)',
+                              'listings (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL, rowid BIGSERIAL)')
+            sql = sql.replace('sales (id INTEGER PRIMARY KEY', 'sales (id BIGSERIAL PRIMARY KEY')
+        if sql.startswith('INSERT OR REPLACE INTO'):
+            table = sql.split()[4]
+            key, *fields = self.replacements[table].split()
+            sql = sql.replace('INSERT OR REPLACE', 'INSERT')
+            sql += f' ON CONFLICT ({key}) DO UPDATE SET ' + ','.join(f'{f}=excluded.{f}' for f in fields)
+        sql = sql.replace("json_set(data,'$.sandbox',json(?))",
+                          "jsonb_set(data::jsonb,'{sandbox}',?::jsonb)::text")
+        sql = sql.replace('revision=revision+1','revision=speaker_controls.revision+1')
+        return self.conn.execute(sql.replace('?', '%s'),args)
+
+    def lock(self, key):
+        self.conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))',(key,))
+
+
+@contextmanager
+def postgres():
+    import psycopg
+    from psycopg.rows import dict_row
+    with psycopg.connect(os.environ['DATABASE_URL'],row_factory=dict_row,
+                         connect_timeout=10,prepare_threshold=None) as conn:
+        yield Postgres(conn)
+
+
+def make_app(handler, initialize):
+    app = Flask(__name__,static_folder=None)
+    app.config['MAX_CONTENT_LENGTH'] = 4_400_000
+
+    class WebRequest(handler):
+        def __init__(self):
+            self.headers = request.headers
+            self.path = request.path
+            self.client_address = (request.headers.get('X-Vercel-Forwarded-For') or request.remote_addr or 'unknown',0)
+            self.rfile = io.BytesIO(request.get_data())
+            self.wfile = io.BytesIO()
+            self.out_headers = []
+
+        def send_response(self, status, message=None):
+            self.status = status
+
+        def send_header(self, key, value):
+            self.out_headers.append((key,value))
+
+        def end_headers(self):
+            pass
+
+    @app.route('/',defaults={'path':''},methods=['GET','POST'])
+    @app.route('/<path:path>',methods=['GET','POST'])
+    def dispatch(path):
+        from accounts import origin
+        from urllib.parse import urlsplit
+        if request.host != urlsplit(origin()).netloc:
+            return 'Open Saati at its configured address.',421
+        if request.method=='POST' and (path.startswith('api/speaker/') or path=='api/access/recording'):
+            return {'error':'Use the on-screen code entry on this hosted demo.'},422
+        if path.startswith('api/') or path in ('home','listings','enhance') or path.startswith(('listing/','photo/')) or request.cookies.get('saati'):
+            initialize()
+        job = WebRequest()
+        if request.method=='POST':
+            job.do_POST()
+        else:
+            job.do_GET()
+        return Response(job.wfile.getvalue(),status=job.status,headers=job.out_headers)
+
+    return app

@@ -38,6 +38,9 @@ def numeric(value,length):
 
 
 def pin_pepper(data_dir):
+    if os.getenv('VERCEL')=='1' and os.getenv('DATABASE_URL'):
+        secret=os.getenv('SAATI_PIN_SECRET') or os.environ['DATABASE_URL']
+        return hmac.digest(secret.encode(),b'saati-pin-v1','sha256')
     path=Path(data_dir)/'pin-pepper.key'
     with PIN_KEY_LOCK:
         try: fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
@@ -83,6 +86,9 @@ def pin_login(db,sid,number,pin,data_dir,client_ip,now=None):
     now=time.time() if now is None else now
     number=numeric(number,8);pin=numeric(pin,4)
     bucket=hmac.digest(pin_pepper(data_dir),client_ip.encode(),'sha256').hex()
+    if hasattr(db,'lock'):
+        db.lock('pin-ip:'+bucket)
+        db.lock('pin-account:'+number)
     ip=db.execute('SELECT * FROM pin_ip_limits WHERE bucket=?',(bucket,)).fetchone()
     if ip and ip['until']>now and ip['failures']>=30:
         raise PINError('Too many attempts. Please wait before trying again.',429,int(ip['until']-now+1))
@@ -108,7 +114,14 @@ def pin_login(db,sid,number,pin,data_dir,client_ip,now=None):
 
 
 def origin():
-    value = os.environ.get('SAATI_ORIGIN', 'http://localhost:'+os.environ.get('PORT','8000')).rstrip('/')
+    value = os.getenv('SAATI_ORIGIN')
+    if not value and os.getenv('VERCEL')=='1':
+        from flask import request, has_request_context
+        domains={os.getenv(key) for key in ('VERCEL_URL','VERCEL_BRANCH_URL','VERCEL_PROJECT_PRODUCTION_URL')}
+        domains.discard(None)
+        host=request.host if has_request_context() else None
+        value='https://'+(host if host in domains else os.getenv('VERCEL_PROJECT_PRODUCTION_URL') or os.getenv('VERCEL_URL') or 'kaarigar-saati-1.vercel.app')
+    value=(value or 'http://localhost:'+os.environ.get('PORT','8000')).rstrip('/')
     parsed = urlsplit(value)
     if parsed.scheme != 'https' and not (parsed.scheme == 'http' and parsed.hostname == 'localhost'):
         raise ValueError('Use HTTPS, or http://localhost for the local preview.')

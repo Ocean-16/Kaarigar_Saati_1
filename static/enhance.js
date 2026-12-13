@@ -5,7 +5,7 @@ const button=el('enhanceBtn'),download=el('download'),progress=el('progress');
 const remote=document.body.dataset.provider==='gemini';
 el('privacy').textContent=remote
  ? 'Auto-Enhance sends a reduced copy to Google Gemini for analysis. Your listing stays unchanged.'
- : 'Processed locally. Your photo stays on this device and is kept separate from your listings.';
+ : document.body.dataset.hosted ? 'Saati processes the photo on the server. It is not saved to your listing.' : 'Processed locally. Your photo stays on this device and is kept separate from your listings.';
 let busy=false,sourceURL,outputURL;
 
 function status(message,working=false){
@@ -62,7 +62,7 @@ function canvas(width,height){
  return c;
 }
 async function processPhoto(){
- const scale=Math.min(1,1800/Math.max(before.naturalWidth,before.naturalHeight));
+ const scale=Math.min(1,(document.body.dataset.hosted?1440:1800)/Math.max(before.naturalWidth,before.naturalHeight));
  const w=Math.max(1,Math.round(before.naturalWidth*scale));
  const h=Math.max(1,Math.round(before.naturalHeight*scale));
  const frame=canvas(w,h),ctx=frame.getContext('2d');

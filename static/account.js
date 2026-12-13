@@ -94,6 +94,11 @@ window.saatiAccountReady = new Promise(resolve => {
     $('voiceRevoke').hidden=!who.voice_enrolled;
     $('voiceCompare').hidden=!who.voice_enrolled;
     message('Your PIN was verified. Voice comparison is experimental. Keep your account number for use on another device.');
+    if(document.body.dataset?.hosted){
+      $('localSpeaker').hidden=$('accountSettings').hidden=$('accountHear').hidden=true;
+      $('voiceEnrolled').textContent='Keep this number to sign in again.';
+      message('');
+    }
     controls();
   }
   function stopMic(){clearTimeout(recordingTimer);stream?.getTracks().forEach(x=>x.stop());stream=undefined;}

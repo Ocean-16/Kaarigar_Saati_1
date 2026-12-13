@@ -15,7 +15,7 @@ def sandbox_test():
     if os.getenv('SAATI_DISABLE_AMAZON')=='1':
         return {'ok':False,'message':'Sandbox tests are disabled. Your local preview is ready.'}
     try:
-        settings=dotenv_values(CONFIG,interpolate=False)
+        settings=os.environ if os.getenv('VERCEL')=='1' else dotenv_values(CONFIG,interpolate=False)
     except (OSError,ValueError):
         return {'ok':False,'message':'I couldn’t read the Amazon settings. Your local preview is ready.'}
     form={field:(settings.get('AMAZON_'+field.upper()) or '').strip()

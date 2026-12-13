@@ -82,6 +82,7 @@ window.saatiAccess = new Promise(resolve => {
   };
   let current, busy=false, audio, audioURL, version=0, timer, pending, requestController, cancelSpeech;
   let researchVoice=false, capture, captureStream, captureChunks=[], captureStarted=0, cancelCapture, submitting=false, checking=false, checkJob=0, checkController;
+  const hosted=document.body.dataset?.hosted==='true';
   const selectedLocale = () => $('accessLanguage').value;
   // Only send languages supported by the local spoken digit recognizer.
   const language = () => copy[selectedLocale()] ? selectedLocale() : 'en-IN';
@@ -135,6 +136,13 @@ window.saatiAccess = new Promise(resolve => {
     $('accessRetry').hidden=!pending&&!(!current&&!busy);
     $('accessRetry').disabled=busy||checking;
     $('accessRetry').textContent=w.retry;
+    if(hosted){
+      $('accessTitle').textContent='Check your code';
+      $('accessIntro').textContent='Type the four digits shown here to continue.';
+      $('accessAlternative').open=true;
+      $('accessMic').hidden=$('accessPrivacy').hidden=$('codeLanguageNote').hidden=true;
+      if(message===w.waiting)$('accessMessage').textContent='';
+    }
   }
   async function post(path, body, controller=new AbortController()) {
     const deadline=setTimeout(()=>controller.abort(),90000);
@@ -150,6 +158,13 @@ window.saatiAccess = new Promise(resolve => {
   }
   async function say(text) {
     if(current?.locked && !text) return;
+    if(hosted){
+      if(current?.code&&text===prompt()&&window.saatiReadAloud){
+        try{await window.saatiReadAloud(text,language(),cancel=>{cancelSpeech=cancel;});}
+        catch(_){render('You can read the code above.');}
+      }
+      return;
+    }
     const v=version; busy=true; render($('accessMessage').textContent);
     try {
       if(document.body.dataset?.speech==='device')throw new Error('Using device speech');
@@ -271,7 +286,7 @@ window.saatiAccess = new Promise(resolve => {
     }catch(error){if(v===version){stop();render(words().permission);}}
   }
   $('accessAlternative').ontoggle=()=>{
-    if($('accessAlternative').open&&current?.code&&!pending&&!checking&&!submitting){
+    if(!hosted&&$('accessAlternative').open&&current?.code&&!pending&&!checking&&!submitting){
       stop();
       render('');
       $('typedCode').focus();

@@ -70,6 +70,7 @@ function send(t,extra={}){
  }
  if(t.trim())return request('/api/chat',{message:t.trim(),...extra});return Promise.resolve(false)}
 function choose(m,listenNow=false){if(!ready)return;mode=m;$('welcome').hidden=true;$('conversation').hidden=false;$('sidebar').hidden=false;$('voiceInfo').hidden=m!=='voice';$('voiceLanguageLabel').hidden=m!=='voice';$('voiceControls').hidden=m!=='voice';$('modeLabel').textContent=m==='voice'?'Voice conversation':'Chat mode';$('switchMode').textContent=m==='voice'?'Switch to chat':'Switch to voice';if(m==='chat')pauseVoice();render();
+ if(window.matchMedia?.('(max-width:760px)').matches&&!listingView)$('conversation').scrollIntoView({block:'start'});
  if(state.stage==='photo'&&!chosen&&!$('camera').srcObject&&(!listenNow||m==='chat'))openCamera();
  else if(m==='voice'){if(listenNow)resume();else replay()}}
 $('chatMode').onclick=()=>{syncLang($('startLanguage').value);choose('chat')};$('voiceMode').onclick=()=>{syncLang($('startLanguage').value);choose('voice')};$('switchMode').onclick=()=>choose(mode==='chat'?'voice':'chat');$('composer').onsubmit=async e=>{e.preventDefault();const t=$('message').value;if(await send(t))$('message').value=''};for(const b of document.querySelectorAll('[data-msg]'))b.onclick=()=>send(b.dataset.msg);$('cancel').onclick=()=>send('cancel');
@@ -98,6 +99,28 @@ function goHome(nextMode){
  choose(nextMode,true);
 }
 $('home').onclick=()=>goHome('chat');
+$('tasksHome').onclick=()=>{
+ if(busy)return;
+ window.saatiStopGuidance?.();
+ pauseVoice();resetPhoto();resumeAfterCamera=false;
+ $('conversation').hidden=$('sidebar').hidden=true;
+ $('welcome').hidden=false;
+ const toolbar=document.querySelector?.('.guidance-toolbar');
+ if(toolbar)toolbar.hidden=false;
+ window.scrollTo(0,0);
+};
+if(window.visualViewport){
+ const viewport=window.visualViewport;
+ const fitKeyboard=()=>{
+  const editing=document.activeElement===$('message');
+  const inset=editing&&viewport.scale===1?Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop):0;
+  document.documentElement.style.setProperty('--keyboard',inset+'px');
+ };
+ viewport.addEventListener('resize',fitKeyboard);
+ viewport.addEventListener('scroll',fitKeyboard);
+ $('message').addEventListener('focus',fitKeyboard);
+ $('message').addEventListener('blur',fitKeyboard);
+}
 if($('backToChat'))$('backToChat').onclick=$('home').onclick;
 window.addEventListener('popstate',()=>{if(window.location.pathname==='/'?listingView:!listingView)window.location.reload()});
 window.addEventListener('pageshow',e=>{if(e.persisted)window.location.reload()});
@@ -217,7 +240,7 @@ async function prepareComparison(frame,token){
 $('capture').onclick=()=>{
  if(!camera.srcObject||!camera.videoWidth||camera.readyState<2)return;
  const frame=document.createElement('canvas');
- const scale=Math.min(1,1920/Math.max(camera.videoWidth,camera.videoHeight));
+ const scale=Math.min(1,(document.body?.dataset?.hosted?1440:1920)/Math.max(camera.videoWidth,camera.videoHeight));
  frame.width=Math.round(camera.videoWidth*scale);
  frame.height=Math.round(camera.videoHeight*scale);
  frame.getContext('2d').drawImage(camera,0,0,frame.width,frame.height);

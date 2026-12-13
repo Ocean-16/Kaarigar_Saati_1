@@ -88,3 +88,17 @@ The private preview displays the capture and a zoomed detail, customer-facing sp
 Open **Enhance a photo** from the welcome screen or visit /enhance. Choose or drop one JPEG, PNG or WebP (up to 8 MB and 20 megapixels), then select **Auto-Enhance**. Download the resulting JPEG from the before-and-after view. The output fits within 1800 pixels on the longest side. The browser renders the edits with Canvas when supported, with a local Python fallback. This standalone tool does not attach images to drafts. The listing flow uses fresh camera captures and has its own download link.
 
 With GEMINI_API_KEY configured, Auto-Enhance sends a reduced copy to Gemini for analysis. If the service is unavailable, Saati falls back to local edits. Speed and provider costs depend on your device and API account.
+
+## Vercel deployment
+
+Use the Python preset with the repository root and automatic build settings. The Flask entry point in app.py serves the same screens and API routes as the local app. Keep Vercel system environment variables enabled. Leave SAATI_ORIGIN unset for generated Vercel domains, or set it to the exact HTTPS origin for a custom domain.
+
+For persistent storage, connect a dedicated Neon Postgres database to the production project in Vercel Storage. Verify DATABASE_URL is set. Before making accounts, set SAATI_PIN_SECRET to a long random secret and keep it stable. Without a separate secret the application derives a key from DATABASE_URL, so rotating the database credentials would invalidate previous PINs. Redeploy after changing settings. The database tables are created automatically. Use separate databases for previews and production.
+
+Without DATABASE_URL, the app shows a temporary demo notice. Each function instance has its own temporary database and photos. Switching instances or a cold start can lose progress. Local accounts are never migrated automatically.
+
+Keep API keys in Vercel project environment variables. The hosted Amazon sample reads AMAZON_CLIENT_ID, AMAZON_CLIENT_SECRET, AMAZON_REFRESH_TOKEN and optionally AMAZON_SANDBOX_SELLER_ID. Leave credentials blank for a local simulated listing without a sandbox request. Search caches and optional request counters are per instance. They cannot enforce a global spending limit. Use provider controls and restrict access to demos using paid services.
+
+The hosted code check is typed. Browser chat speech remains available where supported. Speaker enrollment and local speech recognition require the laptop setup. During the build, setup_vision.py attempts to download the checksum-verified CLIP and background mask models. If unavailable, basic photo quality and lighting edits remain available. Check build logs for optional model warnings.
+
+To exercise the hosted adapter without opening an HTTP port, run .venv/bin/python tests/hosted_check.py after installing requirements.txt. Set SAATI_TEST_DATABASE_URL only for a disposable PostgreSQL database. The check creates sample records.

@@ -2,10 +2,10 @@
 from functools import lru_cache
 import io
 import logging
-from pathlib import Path
+from setup_vision import MODEL_ROOT
 from PIL import Image, ImageEnhance, ImageFilter, ImageStat, ImageOps
 
-MODEL=Path(__file__).resolve().parent/'data'/'vision'/'u2netp.onnx'
+MODEL=MODEL_ROOT/'vision'/'u2netp.onnx'
 
 @lru_cache(maxsize=1)
 def session():

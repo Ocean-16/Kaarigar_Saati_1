@@ -1,0 +1,50 @@
+"""Run with an isolated test database only. Does not start a web server."""
+import os,sys,io,secrets,base64,tempfile
+from pathlib import Path
+from PIL import Image, ImageDraw
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+os.environ.update(VERCEL='1',VERCEL_URL='saati-test.vercel.app',SAATI_ORIGIN='https://saati-test.vercel.app',
+    DATABASE_URL=os.environ.get('SAATI_TEST_DATABASE_URL',''),SAATI_DISABLE_AMAZON='1',
+    LYZR_API_KEY='',LYZR_AGENT_ID='',GEMINI_API_KEY='',TAVILY_API_KEY='',SERPER_API_KEY='')
+import app
+app.app.testing=True
+client=app.app.test_client()
+def call(path,body=None,status=200):
+    r=client.open(path,method='POST' if body is not None else 'GET',json=body,base_url=os.environ['SAATI_ORIGIN'])
+    assert r.status_code==status,(path,r.status_code,r.data[:200])
+    return r.json if r.is_json else r.data
+assert b'Welcome to Saathi' in call('/')
+assert b'accountGate' in call('/style.css')
+who=call('/api/account/pin',dict(kind='register',pin='4321',confirmation='4321',name='Test'))
+def verify():
+    code=call('/api/access/start',{})
+    assert call('/api/access/verify',dict(challenge_id=code['challenge_id'],request_id=secrets.token_hex(16),transcript=code['code']))['verified']
+verify()
+def chat(text):
+    return call('/api/chat',{'message':text})
+for value in ('sell a new product','Bamboo basket','Bamboo','skip','200','3','Basket'):
+    state=chat(value)
+assert state['stage']=='photo',state['stage']
+image=Image.new('RGB',(600,600),'white')
+draw=ImageDraw.Draw(image)
+for n in range(0,600,20):
+    draw.line((0,n,600,n),fill='black',width=5)
+    draw.line((n,0,n,600),fill='black',width=5)
+buf=io.BytesIO()
+image.save(buf,'PNG')
+raw=base64.b64encode(buf.getvalue()).decode()
+state=call('/api/photo',dict(image=raw))
+assert state['stage']=='price',state['reply']
+photo='/photo/'+state['product']['photo']
+assert chat('350')['stage']=='price_confirm'
+assert chat('yes')['stage']=='final_confirm'
+url=chat('yes')['navigate']
+assert b'Bamboo basket' in call(url)
+call('/api/account/logout',{})
+call(photo,status=401)
+app._ready=False
+call('/api/account/pin',dict(kind='login',number=who['account_number'],pin='4321'))
+verify()
+assert call(photo)[:2]==b'\xff\xd8'
+assert call('/api/history')['listings'][0]['url']==url
+print('Hosted flow passed', 'Postgres' if app.POSTGRES else 'temporary SQLite')

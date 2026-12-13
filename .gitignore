@@ -7,3 +7,6 @@ __pycache__/
 
 .env.amazon
 .models/
+
+.vercel/
+hosted_models/
