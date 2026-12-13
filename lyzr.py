@@ -1,4 +1,5 @@
 import os, json, re, requests
+from ai_budget import reserve_call
 
 class LyzrError(RuntimeError):
     def __init__(self, code, status=None):
@@ -18,6 +19,7 @@ class Lyzr:
     def ready(self): return bool(self.key and self.agent)
     def chat(self,sid,prompt,assets=None):
         if not self.ready: raise LyzrError('not_configured')
+        if not reserve_call(): raise LyzrError('request_budget')
         data={'user_id':sid,'agent_id':self.agent,'session_id':self.agent+'-'+sid,'message':prompt}
         if assets: data[self.asset_field]=assets
         try:

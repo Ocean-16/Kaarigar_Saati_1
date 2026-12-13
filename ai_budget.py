@@ -1,0 +1,21 @@
+"""Shared persistent Lyzr attempt cap, not an estimate of provider credits."""
+from contextlib import closing
+import os
+from pathlib import Path
+import sqlite3
+import time
+
+
+def reserve_call(now=None):
+    try: limit=max(0,min(100,int(os.getenv('LYZR_MAX_REQUESTS_PER_DAY','20'))))
+    except ValueError: limit=0
+    root=Path(os.getenv('SAATI_DATA_DIR',str(Path(__file__).parent/'data')))
+    root.mkdir(parents=True,exist_ok=True)
+    day=time.strftime('%Y-%m-%d',time.gmtime(time.time() if now is None else now))
+    with closing(sqlite3.connect(root/'ai-budget.db',timeout=15)) as db, db:
+        db.execute('CREATE TABLE IF NOT EXISTS usage (day TEXT PRIMARY KEY, attempts INTEGER NOT NULL)')
+        db.execute('BEGIN IMMEDIATE')
+        db.execute('INSERT OR IGNORE INTO usage VALUES (?,0)',(day,))
+        if db.execute('SELECT attempts FROM usage WHERE day=?',(day,)).fetchone()[0]>=limit:return False
+        db.execute('UPDATE usage SET attempts=attempts+1 WHERE day=?',(day,))
+        return True
