@@ -7,7 +7,9 @@ import time
 
 
 def reserve_call(now=None):
-    try: limit=max(0,min(100,int(os.getenv('LYZR_MAX_REQUESTS_PER_DAY','20'))))
+    setting=os.getenv('LYZR_MAX_REQUESTS_PER_DAY','').strip()
+    if not setting: return True
+    try: limit=max(0,int(setting))
     except ValueError: limit=0
     day=time.strftime('%Y-%m-%d',time.gmtime(time.time() if now is None else now))
     if os.getenv('VERCEL')=='1' and os.getenv('DATABASE_URL'):

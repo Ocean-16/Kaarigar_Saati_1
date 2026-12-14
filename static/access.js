@@ -90,7 +90,8 @@ window.saatiAccess = new Promise(resolve => {
   let current, busy=false, audio, audioURL, version=0, timer, pending, requestController, cancelSpeech;
   let researchVoice=false, capture, captureStream, captureChunks=[], captureStarted=0, cancelCapture, submitting=false, checking=false, checkJob=0, checkController;
   let stopSpeechWatch,voiceChosen=false,continuing=false,voiceDevice=false;
-  const language = () => $('accessLanguage').value;
+  const selectedLocale = () => $('accessLanguage').value;
+  const language = () => copy[selectedLocale()] ? selectedLocale() : 'en-IN';
   const words = () => copy[language()];
   const nonce = () => [...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('');
   const blobText=blob=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});
@@ -189,7 +190,7 @@ window.saatiAccess = new Promise(resolve => {
   function unlock() {
     stop(); $('accessGate').hidden=true; document.body.classList.remove('access-pending');
     if(current.access_expires_at) setTimeout(()=>window.location.reload(),Math.max(0,current.access_expires_at*1000-Date.now()));
-    resolve(language());
+    resolve(selectedLocale());
   }
   async function check() {
     if(checking||!pending)return;

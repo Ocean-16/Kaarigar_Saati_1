@@ -115,10 +115,12 @@ def pin_login(db,sid,number,pin,data_dir,client_ip,now=None):
 
 def origin():
     value = os.getenv('SAATI_ORIGIN')
-    if not value and os.getenv('VERCEL')=='1':
+    if os.getenv('VERCEL')=='1' and (not value or urlsplit(value).hostname in ('localhost','127.0.0.1')):
         from flask import request, has_request_context
         domains={os.getenv(key) for key in ('VERCEL_URL','VERCEL_BRANCH_URL','VERCEL_PROJECT_PRODUCTION_URL')}
         domains.discard(None)
+        if not os.getenv('VERCEL_PROJECT_PRODUCTION_URL'):
+            domains.add('kaarigar-saati-1.vercel.app')
         host=request.host if has_request_context() else None
         value='https://'+(host if host in domains else os.getenv('VERCEL_PROJECT_PRODUCTION_URL') or os.getenv('VERCEL_URL') or 'kaarigar-saati-1.vercel.app')
     value=(value or 'http://localhost:'+os.environ.get('PORT','8000')).rstrip('/')

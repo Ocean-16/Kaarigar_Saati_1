@@ -61,8 +61,9 @@ def postgres():
         yield Postgres(conn)
 
 
-def make_app(handler, initialize):
-    app = Flask(__name__,static_folder=None)
+def make_app(handler, initialize, *, app=None, public_files=()):
+    if app is None:
+        app = Flask(__name__,static_folder=None)
     app.config['MAX_CONTENT_LENGTH'] = 4_400_000
 
     class WebRequest(handler):
@@ -92,8 +93,13 @@ def make_app(handler, initialize):
             return 'Open Saati at its configured address.',421
         if request.method=='POST' and (path.startswith('api/speaker/') or path in ('api/access/recording','api/voice-login/verify','api/transcribe')):
             return {'error':'Speech and speaker models are unavailable on this hosted demo. Use PIN sign-in or typed chat. No voice trial was used.'},503
-        # Account-aware rendering (including the public demo market) reads the DB.
-        initialize()
+        # The public shell must still load when storage is unavailable.
+        if request.method == 'POST' or (request.path not in public_files and not path.startswith('assets/')):
+            try:
+                initialize()
+            except Exception as exc:
+                app.logger.error('Storage initialization failed (%s)', type(exc).__name__)
+                return {'error':'We could not open your saved data. Please try again shortly.'},503
         job = WebRequest()
         if request.method=='POST':
             job.do_POST()

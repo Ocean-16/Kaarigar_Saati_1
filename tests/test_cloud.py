@@ -46,6 +46,14 @@ class CloudCompatibility(unittest.TestCase):
             from cryptography.hazmat.primitives.ciphers.aead import AESGCM
             self.assertEqual(json.loads(AESGCM(speaker_service.key(b)).decrypt(encrypted[:12],encrypted[12:],b'account')),{'fixture':'no-biometric-data'})
 
+    def test_unset_or_blank_budget_has_no_implicit_daily_limit(self):
+        from ai_budget import reserve_call
+        with patch.dict(os.environ,{},clear=True):
+            for value in (None,''):
+                if value is not None:
+                    os.environ['LYZR_MAX_REQUESTS_PER_DAY']=value
+                self.assertTrue(all(reserve_call(0) for _ in range(101)))
+
     def test_postgres_daily_budget_uses_shared_transaction_counter(self):
         from ai_budget import reserve_call
         conn=sqlite3.connect(':memory:');conn.row_factory=sqlite3.Row

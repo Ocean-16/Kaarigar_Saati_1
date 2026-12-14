@@ -10,3 +10,4 @@ __pycache__/
 
 .vercel/
 hosted_models/
+.env.*.local

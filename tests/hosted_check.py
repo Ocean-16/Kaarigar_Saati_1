@@ -15,6 +15,18 @@ def call(path,body=None,status=200):
     r=client.open(path,method='POST' if body is not None else 'GET',json=body,base_url=os.environ['SAATI_ORIGIN'])
     assert r.status_code==status,(path,r.status_code,r.data[:200])
     return r.json if r.is_json else r.data
+from unittest.mock import patch
+# The home page and its scripts must work before storage is provisioned.
+with patch.object(app,'init_db',side_effect=RuntimeError('private connection details')) as init:
+    with patch.dict(os.environ,{'SAATI_ORIGIN':'http://localhost:8000'}):
+        response=client.get('/',base_url='https://saati-test.vercel.app')
+        assert response.status_code==200 and b'accountGate' in response.data
+        assert not response.headers.get('Set-Cookie')
+    for path in app.PUBLIC_FILES:
+        assert call(path), path
+    init.assert_not_called()
+    assert 'private' not in call('/api/account',status=503)['error']
+    init.assert_called_once()
 assert b'accountGate' in call('/')
 assert b'accountGate' in call('/style.css')
 who=call('/api/account/pin',dict(kind='register',pin='4321',confirmation='4321',name='Test'))
