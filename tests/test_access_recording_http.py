@@ -18,6 +18,9 @@ class RecordedCodeHTTPTests(unittest.TestCase):
         cls.stack.enter_context(patch.dict(os.environ,{'SAATI_DATA_DIR':cls.folder,'LYZR_API_KEY':'','LYZR_AGENT_ID':'','SERPER_API_KEY':'','TAVILY_API_KEY':''}))
         cls.stack.enter_context(patch('caption_service.describe',return_value={'status':'unavailable','text':'','needs_review':True,'language':'en-IN'}))
         cls.app=importlib.import_module('app')
+        from pathlib import Path
+        cls.stack.enter_context(patch.object(cls.app,'DB',Path(cls.folder)/'test.db'))
+        cls.app.init_db()
         cls.server=ThreadingHTTPServer(('127.0.0.1',0),cls.app.Handler)
         cls.base='http://localhost:'+str(cls.server.server_port)
         cls.stack.enter_context(patch.dict(os.environ,{'SAATI_ORIGIN':cls.base}))

@@ -25,6 +25,19 @@ def photos(p):
             items.append(entry);seen.add(name)
     return items
 
+def commerce_panel(item):
+    """Keep the teammate's shopping and Amazon sandbox tools as explicit demo actions."""
+    p=item['product'];sample=item.get('sandbox') or {}
+    status='Sample accepted' if sample.get('ok') else ('Test unsuccessful' if sample else 'Sample not tested')
+    artisan=f'<p>Made by {esc(item["artisan"])}</p>' if item.get('artisan') else ''
+    return f'''<section class="product-section demo-shopping" data-listing-id="{esc(item['id'])}">
+{artisan}<h2>Shopping simulation</h2><p>No real order, payment, shipment or stock change.</p>
+<label>Quantity <input id="units" type="number" min="1" max="{int(p.get('quantity',1))}" step="1" value="1" required></label>
+<p>Subtotal <strong id="total" data-paise="{round(float(p['price'])*100)}">{price(p)}</strong></p>
+<div class="photo-actions"><button id="cart" type="button">Add to Cart</button><button id="buy" type="button">Buy Now</button><button id="viewCart" type="button" hidden>Review demo cart</button></div><p id="cartResult" role="status"></p>
+<dialog id="orderModal"><h2>Review demo order</h2><p id="orderDetails"></p><p>Simulation only. No payment or delivery.</p><form method="dialog"><button value="cancel">Cancel</button><button id="clearCart" hidden>Clear cart</button><button id="finishOrder" value="confirm">Simulate order</button></form></dialog>
+</section><section id="sandboxDetails" class="product-section sandbox"><div><h2 id="amazonStatus">{esc(status)}</h2><p id="amazonResult" role="status">{esc(sample.get('message','No Amazon test has been run for this listing.'))}</p><small id="reference">{esc(sample.get('submission_id',''))}</small><p>Amazon receives only a fixed sandbox sample, not your product or photo. This cannot create a live Amazon listing.</p></div><button id="testAmazon" type="button" data-listing-id="{esc(item['id'])}">Test Amazon connection</button></section>'''
+
 def detail(item,language='en-IN'):
     p=item['product'];w=words(language);labels=photo_words(language);name=title(p,w);images=photos(p)
     description=p.get('description','').strip()
@@ -50,7 +63,7 @@ def detail(item,language='en-IN'):
 <section class="product-gallery" aria-label="{esc(w['gallery'])}"><div class="product-thumbnails">{thumbs}</div><figure class="product-hero">{hero}</figure><p class="product-gallery-note">{esc(labels['note'])}</p></section>
 <section class="product-information"><span class="product-demo-badge">{esc(w['demo'])}</span><h1>{esc(name)}</h1><p class="product-category">{esc(p.get('category',''))}</p><div class="product-price-line"><span>{esc(w['price'])}</span><strong>{price(p)}</strong></div><section><h2>{esc(w['about'])}</h2><p class="product-summary">{esc(description)}</p></section><h2>{esc(w['details'])}</h2><dl class="product-specs">{''.join(rows)}</dl></section>
 <aside class="product-price-card"><span>{esc(w['price'])}</span><strong>{price(p)}</strong><div class="product-quantity"><span>{esc(w['quantity'])}</span><b>{esc(p.get('quantity',0))}</b></div><a class="marketplace-open-link" href="{esc(shop_url)}">{esc(w['shop'])} →</a><p class="listing-id-note">ID: <bdi>{esc(item['id'])}</bdi></p><button id="listingAsk" type="button">{esc(w['ask'])} →</button>{download}<p class="product-demo-note">{esc(w['preview'])}</p></aside>
-</div><section class="product-section product-description"><h2>{esc(w['description'])}</h2><p>{esc(description)}</p></section>{story}'''
+</div><section class="product-section product-description"><h2>{esc(w['description'])}</h2><p>{esc(description)}</p></section>{story}{commerce_panel(item)}'''
 
 def catalog(items,language='en-IN'):
     w=words(language);cards=[]

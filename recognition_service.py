@@ -88,7 +88,7 @@ def transcribe(encoded,language,*,purpose='code'):
         torch.set_num_threads(4)
         code=language.split('-')[0]
         if purpose=='message':return message_transcript(samples,code)
-        if code in ('as','te'):
+        if code=='as' or (code=='te' and (root()/'asr'/'model-asr.fp16.ts').is_file()):
             return indic_transcript(samples)
         if code=='hi':return hindi_transcript(samples)
         # The actual expected code is never given to the recognizer.

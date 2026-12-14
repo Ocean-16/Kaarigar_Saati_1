@@ -25,6 +25,15 @@ async function setup(reject=false,remembered='',alreadySignedIn=false,deviceMode
   await flush();return {$,calls,stored,get continued(){return continued}};
 }
 (async()=>{
+  const localized=await setup();
+  localized.$('accountLanguage').value='kn-IN';
+  localized.$('accountLanguage').onchange();
+  assert.equal(localized.$('accessLanguage').value,'kn-IN');
+  assert.equal(localized.$('pinLabel').textContent,'ನಿಮ್ಮ ರಹಸ್ಯ ಪಿನ್');
+  localized.$('accountPin').value='೦೪೭೨';
+  localized.$('accountPinConfirm').value='0472';
+  await localized.$('pinRegister').onclick();
+  assert.equal(localized.calls.at(-1).body.pin,'0472');
   const ui=await setup();
   ui.$('accountPin').value='0472';ui.$('accountPinConfirm').value='0000';
   await ui.$('pinRegister').onclick();

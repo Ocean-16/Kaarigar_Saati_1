@@ -1,5 +1,5 @@
-import os, json, re, requests
 from ai_budget import reserve_call
+import os, json, re, requests
 
 class LyzrError(RuntimeError):
     def __init__(self, code, status=None):
@@ -8,7 +8,9 @@ class LyzrError(RuntimeError):
         super().__init__(code)
 
 class Lyzr:
-    def __init__(self):
+    def __init__(self, *, enabled=True):
+        self.enabled=enabled
+        self.used=False
         self.key=os.getenv('LYZR_API_KEY','').strip()
         self.agent=os.getenv('LYZR_AGENT_ID','').strip()
         self.url=os.getenv('LYZR_CHAT_URL','https://agent-prod.studio.lyzr.ai/v3/inference/chat/')
@@ -16,10 +18,13 @@ class Lyzr:
         self.asset_field=os.getenv('LYZR_ASSET_CHAT_FIELD','assets')
         self.upload_field=os.getenv('LYZR_ASSET_FILE_FIELD','file')
     @property
-    def ready(self): return bool(self.key and self.agent)
+    def configured(self): return bool(self.key and self.agent)
+    @property
+    def ready(self): return self.enabled and self.configured
     def chat(self,sid,prompt,assets=None):
         if not self.ready: raise LyzrError('not_configured')
         if not reserve_call(): raise LyzrError('request_budget')
+        self.used=True
         data={'user_id':sid,'agent_id':self.agent,'session_id':self.agent+'-'+sid,'message':prompt}
         if assets: data[self.asset_field]=assets
         try:

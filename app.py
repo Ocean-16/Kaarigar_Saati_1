@@ -1,12 +1,19 @@
 import os, json, sqlite3, secrets, logging, threading, re, html, base64, io, uuid, time
 from pathlib import Path
+import errno,hashlib
+from http.client import HTTPConnection,HTTPException
+from enhance import enhance,browser_settings
+from photo_quality import quality_issue
+from amazon_sandbox import sandbox_test
+from preview import preview
+import vision_api
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from urllib.parse import urlparse,parse_qs
 from PIL import Image, ImageOps, ImageFilter, ImageStat, UnidentifiedImageError
 from dotenv import load_dotenv
 from lyzr import Lyzr
-from engine import initial, handle, photo, LANGUAGES, YES, NO, norm
+from engine import initial, handle, photo, inspect_capture, LANGUAGES, YES, NO, norm
 from voice import decision, present, TEMPLATES
 import access
 import voice_signin
@@ -16,7 +23,12 @@ from dataclasses import asdict
 from material_market import configured as material_search_configured
 
 ROOT=Path(__file__).resolve().parent
-load_dotenv(ROOT/'.env')
+HOSTED=os.getenv('VERCEL')=='1'
+if HOSTED:
+    os.environ.setdefault('SAATI_DATA_DIR','/tmp/saati')
+else:
+    load_dotenv(ROOT/'.env')
+POSTGRES=HOSTED and bool(os.getenv('DATABASE_URL'))
 DATA=Path(os.environ.get('SAATI_DATA_DIR',str(ROOT/'data'))); DATA.mkdir(parents=True,exist_ok=True)
 os.environ.setdefault('HF_MODULES_CACHE',str(DATA/'hf-modules'))
 os.environ.setdefault('NUMBA_CACHE_DIR',str(DATA/'numba-cache'))
@@ -25,6 +37,9 @@ DB=DATA/'saati.db'; LOCK=threading.RLock(); MAX_BODY=12*1024*1024
 Image.MAX_IMAGE_PIXELS=20_000_000
 
 def connect():
+    if POSTGRES:
+        from cloud import postgres
+        return postgres()
     db=sqlite3.connect(DB,timeout=15)
     db.row_factory=sqlite3.Row
     db.execute('PRAGMA secure_delete=ON')
@@ -32,6 +47,9 @@ def connect():
 
 def init_db():
     with connect() as db:
+        if POSTGRES:
+            db.lock('saati-schema')
+            db.execute('CREATE TABLE IF NOT EXISTS product_photos (name TEXT PRIMARY KEY, owner TEXT NOT NULL, image BYTEA NOT NULL)')
         db.executescript('''CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY,state TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS listings (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS sales (id INTEGER PRIMARY KEY,owner TEXT NOT NULL,name TEXT NOT NULL,quantity INTEGER NOT NULL,total REAL NOT NULL);''')
@@ -40,11 +58,34 @@ def init_db():
         speaker_service.initialize(db)
         voice_signin.initialize(db)
         db.execute('DELETE FROM speaker_profiles WHERE expires<=?',(time.time(),))
-init_db()
+_ready=False
+def ensure_db():
+    global _ready
+    if not _ready:
+        with LOCK:
+            if not _ready:
+                init_db()
+                _ready=True
+
+if not HOSTED:
+    ensure_db()
 
 def get_state(db,sid):
     row=db.execute('SELECT state FROM sessions WHERE id=?',(sid,)).fetchone()
-    return json.loads(row['state']) if row else initial()
+    if not row: return initial()
+    state=json.loads(row['state'])
+    # Retired assistant messages must not be replayed or sent as current instructions.
+    state.pop('pending_photo',None)
+    state['history']=[entry for entry in state['history'] if not (
+        entry.get('role')=='assistant' and
+        entry.get('text','').startswith((
+            'I have reached the request limit set for this demo.',
+            'I can help you list a product or check your saved listings and sales.',
+            'I couldn’t tell if this shows ',
+            'Focus and lighting look usable. Show the '
+        ))
+    )]
+    return state
 def store(db,sid,s):
     db.execute('INSERT INTO sessions VALUES (?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state',(sid,json.dumps(s,ensure_ascii=False)))
 def records(db,sid):
@@ -59,25 +100,49 @@ def photo_names(product):
     return names
 
 
-def save_photo(raw):
+def decode_photo(raw):
     try:
+        if not isinstance(raw,str): raise ValueError('missing image')
         decoded=base64.b64decode(raw,validate=True)
         if len(decoded)>8*1024*1024: raise ValueError('too large')
         with Image.open(io.BytesIO(decoded)) as im:
             if im.format not in {'JPEG','PNG','WEBP'}: raise ValueError('unsupported')
             im=ImageOps.exif_transpose(im).convert('RGB'); dimensions=im.size
-            small=im.copy(); small.thumbnail((600,600)); grey=small.convert('L')
-            edge=grey.filter(ImageFilter.FIND_EDGES)
-            if min(edge.size)>20: edge=edge.crop((5,5,edge.width-5,edge.height-5))
-            blur=ImageStat.Stat(edge).var[0]<18
-            im.thumbnail((1800,1800)); name=uuid.uuid4().hex+'.jpg'
-            path=UPLOADS/name; im.save(path,'JPEG',quality=88)
-        return name,path,dimensions,blur
+            im.thumbnail((1800,1800))
+        return im,dimensions,quality_issue(im)
     except (ValueError,OSError,Image.DecompressionBombError,UnidentifiedImageError) as exc:
         raise ValueError('Please retake the photo. The image must be valid and under 8 MB.') from exc
 
+def original_jpeg(capture):
+    stream=io.BytesIO()
+    capture.save(stream,'JPEG',quality=94,subsampling=0)
+    return stream.getvalue()
+
+def save_photo(raw):
+    capture,dimensions,issue=decode_photo(raw)
+    name=uuid.uuid4().hex+'.jpg';path=UPLOADS/name
+    path.write_bytes(original_jpeg(capture))
+    return name,path,dimensions,issue
+
+
+def persist_photos(db,owner,names):
+    if POSTGRES:
+        for name in names:
+            if isinstance(name,str) and re.fullmatch(r'[a-f0-9]{32}\.(?:jpg|png)',name) and (UPLOADS/name).is_file():
+                db.execute('INSERT INTO product_photos(name,owner,image) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET image=excluded.image',
+                           (name,owner,(UPLOADS/name).read_bytes()))
+
+
+def restore_photos(db,owner,names):
+    if POSTGRES:
+        for name in names:
+            if isinstance(name,str) and re.fullmatch(r'[a-f0-9]{32}\.(?:jpg|png)',name):
+                row=db.execute('SELECT image FROM product_photos WHERE name=? AND owner=?',(name,owner)).fetchone()
+                if row:(UPLOADS/name).write_bytes(row['image'])
+
+
 def state_view(s,ai):
-    return {'conversation_mode':s.get('conversation_mode','product'),'stage':s['stage'],'product':s['product'],'history':s['history'],'lyzr':ai.ready,'vision_configured':bool(ai.ready and ai.upload_url),'marketplace':'demo','language':s.get('language','en-IN'),'market':s.get('market'),'photo_preview':s.get('photo_preview'),'material_market':s.get('material_market'),'material_request':s.get('material_request'),'search_configured':bool(os.getenv('SERPER_API_KEY','').strip()),'material_search_configured':material_search_configured(),'revision':s.get('revision',0),'approval_voice':bool(s.get('approval_voice',False)),'approval_language':s.get('approval_language')}
+    return {'conversation_mode':s.get('conversation_mode','product'),'stage':s['stage'],'product':s['product'],'history':s['history'],'lyzr':getattr(ai,'configured',ai.ready),'vision_configured':vision_api.configured(),'auto_enhance':True,'marketplace':'demo','language':s.get('language','en-IN'),'market':s.get('market'),'photo_preview':s.get('photo_preview'),'material_market':s.get('material_market'),'material_request':s.get('material_request'),'search_configured':bool(os.getenv('SERPER_API_KEY','').strip()),'material_search_configured':material_search_configured(),'revision':s.get('revision',0),'approval_voice':bool(s.get('approval_voice',False)),'approval_language':s.get('approval_language')}
 
 class Handler(BaseHTTPRequestHandler):
     def photo_action(self,action):
@@ -109,6 +174,7 @@ class Handler(BaseHTTPRequestHandler):
                     if action=='approve':
                         selection=body.get('selection','main')
                         if selection not in ('main','original'):raise ValueError('Invalid image selection.')
+                        restore_photos(db,self.actor,bundle['files'].values())
                         reply,evidence=photo_workflow.accept(s,bundle,UPLOADS,Lyzr(),self.actor,selection,body.get('details'))
                         photo_workflow.append_reply(s,'[Product photo approved]',reply,locale,evidence)
                     else:
@@ -118,7 +184,20 @@ class Handler(BaseHTTPRequestHandler):
                     if action=='reject':product_images.discard(bundle,UPLOADS)
                     return self.send(200,{'reply':reply,'speech_language':locale,**state_view(s,Lyzr())})
             # Segmentation is outside the database lock, and never calls Lyzr/search.
-            bundle=product_images.prepare(body.get('image'),UPLOADS)
+            source=product_images.read_photo(body.get('image'))
+            verdict,tip=inspect_capture(io.BytesIO(original_jpeg(source.convert('RGB'))),s['product'],source.size,quality_issue(source.convert('RGB')))
+            if verdict=='retake':return self.send(422,{'error':tip,'retake_required':True})
+            mask_function=None
+            if HOSTED:
+                # Reuse the verified lightweight model already installed by the
+                # deployment branch; do not download the desktop IS-Net at runtime.
+                from enhance import foreground
+                def mask_function(image):
+                    mask=foreground(image)
+                    if mask is None:raise product_images.PhotoQualityError('Use a plain contrasting background.','background')
+                    return mask
+            bundle=product_images.prepare(body.get('image'),UPLOADS,mask_function=mask_function) if HOSTED else product_images.prepare(body.get('image'),UPLOADS)
+            if HOSTED:bundle['provider']='u2netp-server'
             from caption_service import describe
             bundle['visual_description']=describe(UPLOADS/bundle['files']['main'])
             with LOCK,connect() as db:
@@ -129,6 +208,7 @@ class Handler(BaseHTTPRequestHandler):
                 s['language']=locale;old=s.get('photo_preview');s['photo_preview']=bundle;reply=w['ready']
                 if 'check_framing' in bundle.get('warnings',[]):reply=w['check_framing']+' '+reply
                 photo_workflow.append_reply(s,'[Product photo prepared]',reply,locale)
+                persist_photos(db,self.actor,bundle['files'].values())
                 store(db,self.actor,s);db.commit();committed=True
                 if old:product_images.discard(old,UPLOADS)
                 return self.send(200,{'reply':reply,'speech_language':locale,**state_view(s,Lyzr())})
@@ -249,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
         row=db.execute('SELECT expires FROM speaker_profiles WHERE account=?',(who['id'],)).fetchone()
         login=db.execute('SELECT expires,entry_path FROM logins WHERE session=?',(self.sid,)).fetchone()
         pin=db.execute('SELECT number FROM pin_accounts WHERE account=?',(who['id'],)).fetchone()
-        return {'signed_in':True,'name':who['name'],'voice_enrolled':bool(row and row['expires']>time.time()),
+        return {'signed_in':True,'access_verified':self.has_access(db),'name':who['name'],'voice_enrolled':bool(row and row['expires']>time.time()),
                 'voice_notice':speaker_service.NOTICE,'voice_expires_at':row['expires'] if row else None,'session_expires_at':login['expires'],
                 'account_number':pin['number'] if pin else None,'entry_path':login['entry_path'],
                 'voice_signin_enabled':bool(row and row['expires']>time.time() and db.execute('SELECT 1 FROM speaker_profiles WHERE account=? AND notice=?',(who['id'],voice_signin.NOTICE)).fetchone())}
@@ -262,6 +342,7 @@ class Handler(BaseHTTPRequestHandler):
             body=json.loads(self.rfile.read(length))
             if not isinstance(body,dict): raise ValueError('Invalid request.')
             with LOCK,connect() as db:
+                if POSTGRES:db.lock('identity:'+self.sid)
                 if path=='/api/account/pin':
                     if body.get('kind')=='register':
                         self.sid,self.actor=accounts.pin_register(db,self.sid,body.get('pin'),body.get('confirmation'),body.get('name',''),DATA)
@@ -344,6 +425,14 @@ class Handler(BaseHTTPRequestHandler):
         sid=cookie['saati'].value if 'saati' in cookie else ''
         self.new_cookie=not bool(re.fullmatch('[0-9a-f]{64}',sid)); return secrets.token_hex(32) if self.new_cookie else sid
     def send(self,status,body,typ='application/json; charset=utf-8',cache_control='no-store'):
+        if HOSTED and typ.startswith('text/html'):
+            if isinstance(body,bytes): body=body.decode('utf-8')
+            body=re.sub(r'<body(?=[\s>])','<body data-hosted="true"',body,count=1)
+            if not POSTGRES:
+                body=body.replace('</header>','</header><p class="demo-notice">Temporary demo · Use sample data only. Accounts and photos may reset.</p>',1)
+        if typ.startswith('text/html') and not (Path(os.getenv('SAATI_TTS_MODELS','.models/mms'))/'manifest.json').is_file():
+            if isinstance(body,bytes): body=body.decode('utf-8')
+            body=re.sub(r'<body(?=[\s>])','<body data-speech="device"',body,count=1)
         if not isinstance(body,bytes): body=(json.dumps(body,ensure_ascii=False) if typ.startswith('application/json') else body).encode()
         self.send_response(status); self.send_header('Content-Type',typ); self.send_header('Content-Length',str(len(body)))
         self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Cache-Control',cache_control); self.send_header('Referrer-Policy','no-referrer')
@@ -396,6 +485,13 @@ class Handler(BaseHTTPRequestHandler):
         with connect() as db:
             if not self.has_access(db):
                 return self.send(403,{'error':'Choose Continue with PIN only, or complete the optional spoken code.','access_required':True})
+        if path=='/home': return self.send(200,(ROOT/'static/index.html').read_bytes(),'text/html; charset=utf-8')
+        if path=='/enhance':
+            page=(ROOT/'static/enhance.html').read_text(encoding='utf-8')
+            provider='gemini' if vision_api.configured() else 'local'
+            return self.send(200,page.replace('{{provider}}',provider),'text/html; charset=utf-8')
+        if path=='/enhance.js':
+            return self.send(200,(ROOT/'static/enhance.js').read_bytes(),'application/javascript')
         if path=='/api/state':
             with connect() as db: return self.send(200,state_view(get_state(db,self.actor),Lyzr()))
         if path=='/api/history':
@@ -406,6 +502,9 @@ class Handler(BaseHTTPRequestHandler):
             with connect() as db:
                 s=get_state(db,self.actor); ls,_=records(db,self.actor)
                 allowed=name in photo_names(s['product']) or name in set((s.get('photo_preview') or {}).get('files',{}).values()) or any(name in photo_names(x['product']) for x in ls)
+                if allowed and POSTGRES:
+                    row=db.execute('SELECT image FROM product_photos WHERE name=? AND owner=?',(name,self.actor)).fetchone()
+                    if row:return self.send(200,bytes(row['image']),'image/png' if name.endswith('.png') else 'image/jpeg')
             if allowed and (UPLOADS/name).is_file(): return self.send(200,(UPLOADS/name).read_bytes(),'image/png' if name.endswith('.png') else 'image/jpeg')
         if path=='/listings' or re.fullmatch(r'/listing/[a-f0-9]{32}',path):
             with connect() as db: listings,_=records(db,self.actor)
@@ -470,6 +569,7 @@ class Handler(BaseHTTPRequestHandler):
                 body=json.loads(self.rfile.read(length))
                 if not isinstance(body,dict): raise ValueError('Invalid code request.')
                 with LOCK,connect() as db:
+                    if POSTGRES:db.lock('code:'+self.actor)
                     if self.has_access(db): return self.send(200,self.access_view(db))
                     # Another login for this account must not share a completed code grant.
                     if access.status(db,self.actor)['verified']:
@@ -502,20 +602,68 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(403,{'error':'Choose Continue with PIN only, or complete the optional spoken code.','access_required':True})
         if path in {'/api/photo/prepare','/api/photo/approve','/api/photo/reject'}:return self.photo_action(path.rsplit('/',1)[-1])
         if path=='/api/transcribe':return self.transcribed_message()
-        if path not in {'/api/chat','/api/photo'}: return self.send(404,{'error':'Not available.'})
+        if path not in {'/api/chat','/api/photo','/api/enhance','/api/analyze','/api/amazon-test'}: return self.send(404,{'error':'Not available.'})
         try:
             length=int(self.headers.get('Content-Length','0'))
             if not 0<length<=MAX_BODY: raise ValueError('Please send a smaller file or message.')
             body=json.loads(self.rfile.read(length))
             if not isinstance(body,dict): raise ValueError('Please try again.')
+            if path=='/api/analyze':
+                # Standalone edits never read or mutate drafts, approvals or listings.
+                try:
+                    frame,_,_=decode_photo(body.get('image'))
+                except ValueError:
+                    return self.send(400,{'error':'Choose a valid JPEG, PNG or WebP image up to 8 MB.'})
+                remote=body.get('analyze_photo') is True and vision_api.configured()
+                plan=vision_api.analyze(frame,{}) if remote else None
+                result={'analysis':'gemini' if plan else ('fallback' if remote else 'local')}
+                if body.get('canvas') is True:
+                    result.update(browser_settings(frame,plan))
+                else:
+                    jpeg,blurred=enhance(frame,plan)
+                    result.update(enhanced=base64.b64encode(jpeg).decode('ascii'),blurred=blurred)
+                return self.send(200,result)
+            if path=='/api/amazon-test':
+                listing_id=body.get('id')
+                if not isinstance(listing_id,str) or not re.fullmatch('[a-f0-9]{32}',listing_id):
+                    return self.send(400,{'error':'Open a saved listing to test Amazon.'})
+                with connect() as db:
+                    owned=db.execute('SELECT 1 FROM listings WHERE id=? AND owner=?',(listing_id,self.actor)).fetchone()
+                if not owned: return self.send(404,{'error':'This preview is unavailable.'})
+                result=sandbox_test()
+                with connect() as db:
+                    db.execute("UPDATE listings SET data=json_set(data,'$.sandbox',json(?)) WHERE id=? AND owner=?",
+                               (json.dumps(result),listing_id,self.actor))
+                return self.send(200,result)
             with LOCK,connect() as db:
+                if POSTGRES:db.lock('draft:'+self.actor)
                 if not self.has_access(db):
                     return self.send(403,{'error':'Choose Continue with PIN only, or complete the optional spoken code.','access_required':True})
-                s=get_state(db,self.actor); ai=Lyzr(); ls,ss=records(db,self.actor)
+                s=get_state(db,self.actor); ai=Lyzr(enabled=path=='/api/chat'); ls,ss=records(db,self.actor)
                 # A delayed microphone callback must not confirm a different stage.
                 revision=s.get('revision',0); expected=body.get('expected_revision')
                 if expected is not None and (type(expected) is not int or expected!=revision):
                     return self.send(409,{'error':'Your conversation has changed. Please review Saati’s latest message and try again.'})
+                if path=='/api/enhance':
+                    if s['stage']!='photo': raise ValueError('Start a product photo first.')
+                    capture,dim,issue=decode_photo(body.get('image'))
+                    original=original_jpeg(capture)
+                    verdict,tip=inspect_capture(io.BytesIO(original),s['product'],dim,issue)
+                    if verdict=='retake':
+                        return self.send(200,{'retake':True,'tip':tip})
+                    remote=body.get('analyze_photo') is True and vision_api.configured()
+                    plan=vision_api.analyze(capture,s['product']) if remote else None
+                    if plan and plan['subject']=='different':
+                        return self.send(200,{'retake':True,'tip':f"This appears to be a different item. Centre {s['product']['name']} in the camera and try again."})
+                    jpeg,blurred=enhance(capture,plan)
+                    digest=hashlib.sha256(jpeg).hexdigest()
+                    # Retain only the edit parameters, never the unapproved capture.
+                    s['preview_plan']={'source':hashlib.sha256(original).hexdigest(),'digest':digest,'plan':plan}
+                    store(db,self.actor,s)
+                    db.commit()
+                    return self.send(200,{'enhanced':base64.b64encode(jpeg).decode('ascii'),
+                        'digest':digest,'blurred':blurred,'observation':(plan or {}).get('observation',''),
+                        'analysis':'gemini' if plan else ('fallback' if remote else 'local')})
                 voice_input=body.get('voice') is True
                 if voice_input and (expected is None or body.get('expected_stage')!=s['stage']):
                     return self.send(409,{'error':'Please listen to the latest message before replying.'})
@@ -526,7 +674,13 @@ class Handler(BaseHTTPRequestHandler):
                     msg=body.get('message')
                     if not isinstance(msg,str) or not msg.strip() or len(msg)>4000: raise ValueError('Please enter a short message.')
                     msg=msg.strip()
-                    def save(x): db.execute('INSERT INTO listings VALUES (?,?,?)',(x['id'],self.actor,json.dumps(x,ensure_ascii=False)))
+                    def save(x):
+                        artisan=body.get('artisan')
+                        if isinstance(artisan,str) and artisan.strip():x['artisan']=artisan.strip()[:80]
+                        # Real product publication remains in the local demo marketplace.
+                        # The separate Amazon sandbox button only sends its static test fixture.
+                        db.execute('INSERT INTO listings(id,owner,data) VALUES (?,?,?)',(x['id'],self.actor,json.dumps(x,ensure_ascii=False)))
+                        s['_navigate']=x['url']
                     question_mode=s.get('conversation_mode')=='questions'
                     action=decision(msg,s.get('language','en-IN')) if old_stage in {'price_confirm','final_confirm'} and not question_mode else None
                     direct=not question_mode and (action is not None or (old_stage in {'price_confirm','final_confirm'} and norm(msg) in YES|NO))
@@ -549,29 +703,77 @@ class Handler(BaseHTTPRequestHandler):
                     if s['stage']!='photo': raise ValueError('Saati is not asking for a product photo yet.')
                     raw=body.get('image')
                     if not isinstance(raw,str): raise ValueError('Please take a photo.')
-                    name,file,dim,blur=save_photo(raw); msg='[Product photo attached]'
+                    capture,dim,issue=decode_photo(raw)
+                    selected=None
+                    preview_plan=s.pop('preview_plan',{})
+                    original=original_jpeg(capture)
+                    same_frame=preview_plan.get('source')==hashlib.sha256(original).hexdigest()
+                    if 'enhanced_digest' in body:
+                        if not same_frame or preview_plan.get('digest')!=body['enhanced_digest']:
+                            raise ValueError('This preview has expired. Retake the photo to make a new one.')
+                        selected,_=enhance(capture,preview_plan['plan'])
+                        if hashlib.sha256(selected).hexdigest()!=body['enhanced_digest']:
+                            raise ValueError('The preview changed. Please retake the photo or use the original.')
+                    name=uuid.uuid4().hex+'.jpg'
+                    file=UPLOADS/name
+                    msg='[Enhanced photo chosen]' if selected else '[Original photo chosen]'
                     event='photo'
-                    reply=photo(s,name,file,ai,self.actor,dim,blur)
-                    if s['product'].get('photo')!=name: file.unlink(missing_ok=True)
+                    try:
+                        # Match and check the original, even if background removal hides an object.
+                        file.write_bytes(original)
+                        plan=preview_plan.get('plan') if same_frame else None
+                        reply=photo(s,name,file,ai,self.actor,dim,issue,observation=(plan or {}).get('observation'))
+                        if selected and s['product'].get('photo')==name:
+                            file.write_bytes(selected)
+                        if POSTGRES and s['product'].get('photo')==name:
+                            db.execute('INSERT INTO product_photos VALUES(?,?,?)',(name,self.actor,selected or original))
+                    finally:
+                        if POSTGRES or s['product'].get('photo')!=name: file.unlink(missing_ok=True)
+                    if s['stage']=='photo': ai.enabled=False
+                if s['stage']!='photo': s.pop('preview_plan',None)
                 if s['stage']!='photo' and s.get('photo_preview'):
                     import product_images
                     product_images.discard(s.pop('photo_preview'),UPLOADS)
                 navigate=s.pop('_navigate',None)
-                reply,evidence,spoken_lang,approval_voice=present(s,old_stage,reply,ai,self.actor,event,direct)
+                narrator=Lyzr(enabled=False) if ai.used else ai
+                reply,evidence,spoken_lang,approval_voice=present(s,old_stage,reply,narrator,self.actor,event,direct)
                 s['approval_voice']=approval_voice
                 s['approval_language']=spoken_lang if approval_voice else None
                 # Every response gets a new revision, even errors that retain the draft.
                 s['revision']=revision+1
                 entry={'role':'assistant','text':reply,'language':spoken_lang}
+                sources=s.pop('_sources',None)
+                if sources:evidence='\n\n'.join(filter(None,[evidence,sources]))
                 if evidence: entry['evidence']=evidence
                 s['history']=(s['history']+[{'role':'user','text':msg},entry])[-100:]
                 store(db,self.actor,s); db.commit()
-                self.send(200,{'reply':reply,'navigate':navigate,'speech_language':spoken_lang,**state_view(s,ai)})
+                self.send(200,{'reply':reply,'navigate':navigate,'speech_language':spoken_lang,'used_ai':ai.used or narrator.used,**state_view(s,ai)})
         except ValueError as e: self.send(400,{'error':str(e) if not isinstance(e,json.JSONDecodeError) else 'Please try again.'})
         except Exception:
             logging.exception('Request failed'); self.send(500,{'error':'Something went wrong. Your saved details are safe. Please try again.'})
 
-if __name__=='__main__':
+def saati_running(port):
+    connection=HTTPConnection('127.0.0.1',port,timeout=2)
+    try:
+        connection.request('GET','/',headers={'Host':urlparse(accounts.origin()).netloc})
+        response=connection.getresponse()
+        return response.status==200 and b'Saathi' in response.read(1024)
+    except (OSError,HTTPException):
+        return False
+    finally:
+        connection.close()
+
+def main():
+    port=int(os.getenv('PORT','8000'))
+    try:
+        server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
+    except OSError as exc:
+        if exc.errno!=errno.EADDRINUSE:
+            raise
+        if saati_running(port):
+            print(f'Karigar Saati is already running. Open {accounts.origin()}/')
+            return
+        raise SystemExit(f'Port {port} is busy. Choose a different PORT in .env and start Saati again.') from None
     def purge_expired_voice_profiles():
         while True:
             time.sleep(60)
@@ -579,5 +781,13 @@ if __name__=='__main__':
                 with LOCK,connect() as db: db.execute('DELETE FROM speaker_profiles WHERE expires<=?',(time.time(),))
             except sqlite3.Error: logging.warning('Expired voice profile cleanup will retry')
     threading.Thread(target=purge_expired_voice_profiles,daemon=True).start()
-    port=int(os.getenv('PORT','8000')); print(f'Karigar Saati: {accounts.origin()}',flush=True)
-    ThreadingHTTPServer(('127.0.0.1',port),Handler).serve_forever()
+    with server:
+        print(f'Karigar Saati: {accounts.origin()}/',flush=True)
+        server.serve_forever()
+
+if HOSTED:
+    from cloud import make_app
+    app=make_app(Handler,ensure_db)
+
+if __name__=='__main__':
+    main()

@@ -5,9 +5,26 @@ class Fake:
     ready=False; upload_url=''
 class TestFlow(unittest.TestCase):
     def setUp(self):
+        matcher=patch('engine.check_photo',return_value=('match','a basket'))
+        matcher.start(); self.addCleanup(matcher.stop)
         self.s=initial();self.ls=[];self.ai=Fake()
         guard=patch.dict(os.environ,{'SERPER_API_KEY':''});guard.start();self.addCleanup(guard.stop)
     def msg(self,t):return handle(self.s,t,self.ai,'test',self.ls,[],self.ls.append)
+    def test_preview_navigation(self):
+        request='i wanna see my product preview in simulated market'
+        self.assertIn('this account',self.msg(request))
+        self.assertEqual(self.s.pop('_navigate'),'/listings')
+        self.ls.append({'product':{'name':'Basket','price':400},'url':'/listing/'+'a'*32})
+        for phrase in [request,'Show my preview','Preview my product','Can I see my listing in the simulated marketplace?', 'My listings']:
+            self.msg(phrase)
+            self.assertEqual(self.s.pop('_navigate'),self.ls[0]['url'])
+        self.ls.append(dict(self.ls[0],url='/listing/'+'b'*32))
+        self.msg('sell a product')
+        self.msg(request)
+        self.assertEqual(self.s.pop('_navigate'),'/listings')
+        self.assertEqual(self.s['stage'],'collect:name')
+        self.msg('products')
+        self.assertEqual(self.s['product']['name'],'Products')
     def fill(self):
         for x in ['sell a product','Basket','Bamboo','Family craft','200','5','Basket']:self.msg(x)
         self.assertEqual(self.s['stage'],'photo')

@@ -4,4 +4,9 @@ data/
 __pycache__/
 *.pyc
 .DS_Store
+
+.env.amazon
 .models/
+
+.vercel/
+hosted_models/

@@ -1,4 +1,3 @@
-import tempfile
 import os, tempfile, unittest
 from unittest.mock import patch, Mock
 from engine import initial, handle, photo
@@ -12,9 +11,9 @@ class Agent:
 
 class V2Tests(unittest.TestCase):
     def setUp(self):
-        temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup)
-        env=patch.dict(os.environ,{'SAATI_DATA_DIR':temp.name,'LYZR_MAX_REQUESTS_PER_DAY':'100'})
-        env.start();self.addCleanup(env.stop)
+        matcher=patch('engine.check_photo',return_value=('match','a basket'))
+        matcher.start(); self.addCleanup(matcher.stop)
+
     def test_natural_extraction_interruptions_and_approvals(self):
         ai=Agent(); s=initial(); listings=[]
         def send(text,result=None):
@@ -42,11 +41,23 @@ class V2Tests(unittest.TestCase):
             p={'name':'Basket','material':'Bamboo','category':'Basket'}; m=research(p)
             self.assertEqual(m['median'],350); self.assertEqual(len(m['items']),2)
             self.assertTrue(research(p)['cached']);self.assertEqual(research({'name':'Pottery'})['status'],'limit');self.assertEqual(post.call_count,1)
+    def test_price_summary_and_sources_without_ai(self):
+        s=initial()
+        s.update(stage='photo',product={'name':'Basket','cost':200})
+        market={'items':[{'name':'Basket','price':350,'url':'https://example.com/basket','source':'Shop'}],
+                'median':350,'low':350,'high':350,'retrieved_at':'2026-01-01T00:00:00Z'}
+        with patch('engine.research',return_value=market), patch('lyzr.requests.post') as post:
+            reply=photo(s,'a.jpg',None,Lyzr(enabled=False),'session',(600,600),False)
+            self.assertIn('Basket at Shop',reply)
+            self.assertIn('₹350',reply)
+            self.assertIn('₹150',reply)
+            self.assertIn('https://example.com/basket',s['_sources'])
+            post.assert_not_called()
     def test_missing_key_does_not_call(self):
         with patch.dict(os.environ,{'SERPER_API_KEY':''}),patch('market.requests.post') as post:
             self.assertEqual(research({'name':'Basket'})['status'],'unconfigured');post.assert_not_called()
     def test_repeated_lyzr_requests(self):
-        with patch.dict(os.environ,{'LYZR_API_KEY':'fake','LYZR_AGENT_ID':'fake'}), patch('lyzr.requests.post') as post:
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ,{'SAATI_DATA_DIR':folder,'LYZR_MAX_REQUESTS_PER_DAY':'100','LYZR_API_KEY':'fake','LYZR_AGENT_ID':'fake'}), patch('lyzr.requests.post') as post:
             post.return_value.json.return_value={'response':'hello'}
             agent=Lyzr()
             for _ in range(50):

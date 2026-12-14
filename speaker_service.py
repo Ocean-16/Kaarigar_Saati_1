@@ -36,6 +36,10 @@ def revoke(db,account):
 
 
 def key(data_dir):
+    if os.getenv('VERCEL')=='1' and os.getenv('DATABASE_URL'):
+        from accounts import pin_pepper
+        import hmac
+        return hmac.digest(pin_pepper(data_dir),b'saati-speaker-profile-v1','sha256')
     path=Path(data_dir)/'speaker-profile.key'
     try:
         fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)

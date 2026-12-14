@@ -613,3 +613,15 @@ No account session is issued until both checks pass. Success rotates the session
 The UI has clear experimental consent and warnings in English, Hindi, Assamese and Telugu. Switching to PIN, hiding the page or withdrawing consent cancels audio and pending recording handlers. Recordings are processed on the app server and discarded; no Lyzr credits are used for this path.
 
 HTTP tests exercise these rules with fixture recognizer output and speaker scores. They test control flow and access boundaries, not real-world speaker accuracy, false acceptance rates or spoof resistance. Real enrollment/verification must still be evaluated with consenting speakers.
+
+### Combined deployment and photo tools
+
+The merged version keeps the Vercel/Flask entry point, PostgreSQL adapter, responsive mobile styles and the standalone **Enhance a photo** tool at `/enhance`. The artisan studio keeps its reviewed background removal and image gallery; the compatible `/api/enhance` and `/api/photo` endpoints also retain the camera enhancement digest checks and product mismatch checks from the deployment branch. General questions pause product intake, and returning Home preserves a valid session.
+
+Published demo products open their listing and become searchable by name or ID in `/marketplace`. The listing includes a browser-only shopping simulation. **Test Amazon connection** explicitly runs the existing static SP-API sandbox fixture, with no artisan product or photo in that request. Publishing does not automatically call Amazon. Store sandbox credentials only in the ignored `.env.amazon`, following `.env.amazon.example`.
+
+The default Lyzr allowance remains 20 attempts per UTC day. PostgreSQL deployments share this counter across workers. No cap is raised by the merge. Photo enhancement and fixture-based tests do not spend Lyzr credits.
+
+On the lightweight Vercel build, local speech/speaker models are unavailable: PIN sign-in and typed chat work, while server audio endpoints report unavailable without consuming a voice trial. Experimental voice-only access requires a server with the speech and speaker models installed; it is not verified by typing the displayed challenge. No passkey prompts are added. Local speech continues to use the existing model setup.
+
+Run `python -m unittest discover -s tests`, the `tests/test_*.js` Node scripts, and `python tests/hosted_check.py` for the combined regression checks. The hosted smoke test uses a temporary SQLite directory by default. Set `SAATI_TEST_DATABASE_URL` only for an expendable test PostgreSQL database; that database is not automatically cleared. PostgreSQL SQL-adapter tests do not establish a live production deployment.

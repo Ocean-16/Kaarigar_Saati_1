@@ -15,10 +15,37 @@ window.saatiAccountReady = new Promise(resolve => {
   };
   for(const [lang,copy] of Object.entries(voiceLabels))Object.assign(labels[lang],copy);
   const wording=()=>labels[$('accountLanguage').value]||labels['en-IN'];
+  // Main account fields are independent of the smaller set of recorded-code languages.
+  const fields={
+    en:['Welcome to Saathi','Your name (optional)','Account number','Your secret PIN','Repeat your PIN'],
+    hi:['साथी में आपका स्वागत है','नाम (वैकल्पिक)','खाता संख्या','आपका गुप्त पिन','पिन दोबारा लिखें'],
+    as:['সাথীলৈ স্বাগতম','নাম (ঐচ্ছিক)','একাউণ্ট নম্বৰ','আপোনাৰ গোপন পিন','পিন আকৌ লিখক'],
+    te:['సాథీకి స్వాగతం','పేరు (ఐచ్ఛికం)','ఖాతా సంఖ్య','మీ రహస్య పిన్','పిన్ మళ్లీ నమోదు చేయండి'],
+    ta:['சாத்திக்கு வரவேற்கிறோம்','பெயர் (விருப்பம்)','கணக்கு எண்','ரகசிய பின்','பின்னை மீண்டும் உள்ளிடவும்','கணக்கை உருவாக்கு','உள்நுழை','தொடரவும்'],
+    kn:['ಸಾಥಿಗೆ ಸ್ವಾಗತ','ಹೆಸರು (ಐಚ್ಛಿಕ)','ಖಾತೆ ಸಂಖ್ಯೆ','ನಿಮ್ಮ ರಹಸ್ಯ ಪಿನ್','ಮತ್ತೆ ಪಿನ್ ನಮೂದಿಸಿ','ಖಾತೆ ತೆರೆಯಿರಿ','ಲಾಗಿನ್ ಮಾಡಿ','ಮುಂದುವರಿಸಿ'],
+    ml:['സാഥിയിലേക്ക് സ്വാഗതം','പേര് (നിർബന്ധമില്ല)','അക്കൗണ്ട് നമ്പർ','രഹസ്യ പിൻ','പിൻ വീണ്ടും നൽകുക','അക്കൗണ്ട് തുടങ്ങുക','ലോഗിൻ ചെയ്യുക','തുടരുക'],
+    mr:['साथीमध्ये स्वागत आहे','नाव (ऐच्छिक)','खाते क्रमांक','तुमचा गुप्त पिन','पिन पुन्हा लिहा','खाते तयार करा','साइन इन करा','पुढे जा'],
+    bn:['সাথীতে স্বাগতম','নাম (ঐচ্ছিক)','অ্যাকাউন্ট নম্বর','আপনার গোপন পিন','পিন আবার লিখুন','অ্যাকাউন্ট খুলুন','সাইন ইন করুন','এগিয়ে যান'],
+    gu:['સાથીમાં સ્વાગત છે','નામ (વૈકલ્પિક)','ખાતા નંબર','તમારો ગુપ્ત પિન','પિન ફરી લખો','ખાતું બનાવો','સાઇન ઇન કરો','આગળ વધો'],
+    pa:['ਸਾਥੀ ਵਿੱਚ ਜੀ ਆਇਆਂ ਨੂੰ','ਨਾਮ (ਵਿਕਲਪਿਕ)','ਖਾਤਾ ਨੰਬਰ','ਤੁਹਾਡਾ ਗੁਪਤ ਪਿੰਨ','ਪਿੰਨ ਦੁਬਾਰਾ ਲਿਖੋ','ਖਾਤਾ ਬਣਾਓ','ਸਾਈਨ ਇਨ ਕਰੋ','ਅੱਗੇ ਵਧੋ'],
+    ur:['ساتھی میں خوش آمدید','نام (اختیاری)','اکاؤنٹ نمبر','آپ کا خفیہ پن','پن دوبارہ لکھیں','اکاؤنٹ بنائیں','سائن ان کریں','آگے بڑھیں'],
+    or:['ସାଥୀକୁ ସ୍ୱାଗତ','ନାମ (ଇଚ୍ଛାଧୀନ)','ଖାତା ନମ୍ବର','ଆପଣଙ୍କ ଗୁପ୍ତ ପିନ୍','ପୁଣି ପିନ୍ ଲେଖନ୍ତୁ','ଖାତା ଖୋଲନ୍ତୁ','ସାଇନ୍ ଇନ୍ କରନ୍ତୁ','ଆଗକୁ ଯାଆନ୍ତୁ'],
+    ne:['साथीमा स्वागत छ','नाम (ऐच्छिक)','खाता नम्बर','तपाईंको गोप्य पिन','पिन फेरि लेख्नुहोस्','खाता खोल्नुहोस्','साइन इन गर्नुहोस्','अगाडि बढ्नुहोस्']
+  };
   let who, entryChoice='pin',busy=false, stream, recorder, chunks=[], clips=[], recordingTimer, requestingMic=false, sessionTimer;
   const message=text=>{$('accountMessage').textContent=text;};
   function controls(){
-    const w=wording();
+    const locale=$('accountLanguage').value;
+    const [title,name,number,pin,repeat,register,login,next]=fields[locale.split('-')[0]]||fields.en;
+    const w=labels[locale]||{...labels['en-IN'],register:register||labels['en-IN'].register,
+      login:login||labels['en-IN'].login,next:next||labels['en-IN'].next,
+      hear:'Hear guidance in English',enrollHear:'Hear enrollment information in English'};
+    if(!who?.signed_in)$('accountTitle').textContent=title;
+    for(const [id,text] of Object.entries({nameLabel:name,numberLabel:number,pinLabel:pin,repeatLabel:repeat})){
+      $(id).textContent=text;
+      $(id).dir='auto';
+    }
+    w.pinChoice=w.pinChoice||labels['en-IN'].pinChoice;w.voiceChoice=w.voiceChoice||labels['en-IN'].voiceChoice;
     $('status').textContent=who?.signed_in?'Saathi · signed in':'Saathi · sign in';
     $('choosePin').textContent=w.pinChoice;$('chooseVoice').textContent=w.voiceChoice;
     for(const [id,key] of Object.entries({pinRegister:'register',pinLogin:'login',voiceSave:'save',voiceClear:'clear',voiceCompare:'compare',voiceRevoke:'remove',accountContinue:'next'}))$(id).textContent=w[key];
@@ -39,7 +66,12 @@ window.saatiAccountReady = new Promise(resolve => {
   let remembered='';
   try{remembered=window.localStorage.getItem('saati-account-number')||'';}catch(_){}
   let authMode=remembered?'login':'register';
-  const digits=value=>value.trim().replace(/[०-९০-৯౦-౯]/g,c=>String(c.charCodeAt(0)-(c>='౦'?'౦':c>='০'?'০':'०').charCodeAt(0)));
+  const zeros=Array.from('०০౦೦௦൦૦੦୦۰٠᱐꯰',ch=>ch.codePointAt(0));
+  const digits=window.saatiDigits=value=>Array.from(value.trim(),ch=>{
+    const n=ch.codePointAt(0);
+    const zero=zeros.find(start=>n>=start&&n<start+10);
+    return zero===undefined?ch:String(n-zero);
+  }).join('');
   function setMode(kind){
     authMode=kind;$('pinNumberRow').hidden=kind==='register';$('pinConfirmRow').hidden=kind==='login';
     $('accountNameRow').hidden=kind==='login';$('accountPin').autocomplete=kind==='register'?'new-password':'current-password';
@@ -146,7 +178,7 @@ window.saatiAccountReady = new Promise(resolve => {
   $('voiceRecord').onclick=record;$('voiceSave').onclick=saveVoice;$('voiceClear').onclick=forgetClips;
   $('voiceCompare').onclick=compareVoice;$('voiceRevoke').onclick=revoke;$('accountContinue').onclick=continueApp;
   $('voiceConsent').onchange=()=>{if(!$('voiceConsent').checked){if(recorder?.state==='recording')recorder.stop();stopMic();forgetClips();}controls();};
-  $('accountLanguage').onchange=controls;
+  $('accountLanguage').onchange=()=>{$('accessLanguage').value=$('accountLanguage').value;controls();};
   $('accountSettings').onclick=()=>{window.saatiStopGuidance?.();pauseVoice();$('accountGate').hidden=false;signedIn(true);};
   $('accountLogout').onclick=async()=>{try{await post('/api/account/logout');window.location.assign('/');}catch(error){message(error.message);}};
   document.addEventListener('visibilitychange',()=>{if(document.hidden){if(recorder?.state==='recording')recorder.stop();stopMic();}});

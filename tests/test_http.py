@@ -11,7 +11,7 @@ class HTTPFlow(unittest.TestCase):
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
         cls.base=f'http://localhost:{port}'
-        env={**os.environ,'SAATI_DATA_DIR':cls.tmp.name,'PORT':str(port),'SAATI_ORIGIN':cls.base,'TAVILY_API_KEY':'','LYZR_API_KEY':'','LYZR_AGENT_ID':'','SERPER_API_KEY':'','MARKETPLACE_MODE':'demo'}
+        env={**os.environ,'SAATI_DATA_DIR':cls.tmp.name,'PORT':str(port),'SAATI_ORIGIN':cls.base,'SAATI_DISABLE_AMAZON':'1','GEMINI_API_KEY':'','TAVILY_API_KEY':'','LYZR_API_KEY':'','LYZR_AGENT_ID':'','SERPER_API_KEY':'','MARKETPLACE_MODE':'demo'}
         cls.proc=subprocess.Popen([sys.executable,'app.py'],cwd=Path(__file__).resolve().parents[1],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         for _ in range(100):
             try:
@@ -88,9 +88,9 @@ class HTTPFlow(unittest.TestCase):
 
     def test_gate_blocks_all_product_routes_and_survives_refresh(self):
         with self.passkey_client() as client:
-            for path in ['/api/state','/api/history','/listings','/listing/'+'a'*32,'/photo/'+'a'*32+'.jpg']:
+            for path in ['/home','/enhance','/api/state','/api/history','/listings','/listing/'+'a'*32,'/photo/'+'a'*32+'.jpg']:
                 self.assertEqual(client.get(self.base+path).status_code,403,path)
-            for path in ['/api/chat','/api/photo']:
+            for path in ['/api/chat','/api/photo','/api/analyze','/api/enhance','/api/amazon-test']:
                 self.assertEqual(client.post(self.base+path,json={'message':'hello'}).status_code,403)
             code=client.post(self.base+'/api/access/start',json={}).json()
             for i in range(3):
@@ -132,7 +132,7 @@ class HTTPFlow(unittest.TestCase):
 
     def test_anonymous_code_cannot_bypass_passkey(self):
         with requests.Session() as client:
-            for path in ['/api/state','/api/history','/listings']:
+            for path in ['/home','/enhance','/api/state','/api/history','/listings']:
                 self.assertEqual(client.get(self.base+path).status_code,401)
             for path in ['/api/access/start','/api/access/verify','/api/access/recording','/api/chat','/api/speaker/enroll','/api/speaker/check']:
                 self.assertEqual(client.post(self.base+path,json={'consent':True}).status_code,401,path)
@@ -389,11 +389,58 @@ class HTTPFlow(unittest.TestCase):
             self.assertEqual(client.get(self.base+'/api/state').status_code,401)
             self.assertEqual(client.post(self.base+'/api/access/verify',json={'transcript':'1234'}).status_code,401)
             self.assertEqual(client.post(self.base+'/api/account/options',json={'kind':'add'}).status_code,401)
+    def test_reopen_after_retired_demo_limit(self):
+        import json, sqlite3
+        with self.verified_client() as client:
+            draft=client.post(self.base+'/api/chat',json={'message':'sell a product'}).json()
+            old_error={'role':'assistant','text':'I have reached the request limit set for this demo. Your saved details are unchanged.'}
+            history=draft['history']+[{'role':'user','text':'Basket'},old_error,old_error]
+            with sqlite3.connect(Path(self.tmp.name)/'saati.db') as db:
+                db.execute("UPDATE sessions SET state=json_set(state,'$.history',json(?)) WHERE id=(SELECT account FROM logins WHERE session=?)",
+                           (json.dumps(history),client.cookies['saati']))
+            reopened=client.get(self.base+'/api/state').json()
+            self.assertEqual(reopened['history'],history[:-2])
+            self.assertEqual(reopened['stage'],draft['stage'])
+            self.assertEqual(reopened['revision'],draft['revision'])
+    @unittest.skipUnless(os.getenv('SAATI_TEST_IMAGES'),'Optional local product photos')
+    def test_saree_camera_flow(self):
+        samples=Path(os.environ['SAATI_TEST_IMAGES'])
+        with self.verified_client() as client:
+            for t in ['sell a product','Saree','Silk','skip','500','2','Textiles']:
+                state=client.post(self.base+'/api/chat',json={'message':t}).json()
+            self.assertEqual(state['stage'],'photo')
+            def capture(name):
+                image=base64.b64encode((samples/name).read_bytes()).decode()
+                return client.post(self.base+'/api/photo',json={'image':image},timeout=20).json()
+            for name,label in [('TeddyBear.jpg','a toy'),('toy-car.jpg','a toy'),('pot.jpg','a pot')]:
+                state=capture(name)
+                self.assertIn(label,state['reply'])
+                self.assertEqual(state['stage'],'photo')
+                self.assertNotIn('photo',state['product'])
+                self.assertFalse(state['used_ai'])
+                self.assertIsNone(state['market'])
+            state=capture('Silk_saree.jpg')
+            self.assertEqual(state['stage'],'price')
+            self.assertFalse(state['used_ai'])
+    def test_studio_and_listing_resume_without_new_login(self):
+        with self.verified_client() as client:
+            for path in ['/home','/enhance','/enhance.js','/listings']:
+                self.assertEqual(client.get(self.base+path).status_code,200)
+                self.assertTrue(client.get(self.base+'/api/account').json()['access_verified'])
+            client.post(self.base+'/api/chat',json={'message':'raw material prices'})
+            state=client.post(self.base+'/api/chat',json={'message':'my listings'}).json()
+            self.assertEqual(state['navigate'],'/listings')
+            self.assertIsNone(state['material_request'])
 
     def test_complete_listing(self):
         with self.verified_client() as client:
             def post(path,body):
-                r=client.post(self.base+path,json=body,timeout=10);r.raise_for_status();return r.json()
+                r=client.post(self.base+path,json=body,timeout=10)
+                r.raise_for_status()
+                state=r.json()
+                self.assertFalse(state['lyzr'])
+                self.assertFalse(state['used_ai'])
+                return state
             self.assertEqual(client.get(self.base+'/api/state').json()['stage'],'chat')
             for t in ['sell a product','Bamboo basket','Bamboo','skip','200','3','Basket']:
                 state=post('/api/chat',{'message':t})
@@ -401,7 +448,9 @@ class HTTPFlow(unittest.TestCase):
             im=Image.new('RGB',(600,600),'white');draw=ImageDraw.Draw(im)
             for n in range(0,600,20):draw.line((0,n,600,n),fill='black',width=5);draw.line((n,0,n,600),fill='black',width=5)
             f=io.BytesIO();im.save(f,'PNG')
-            state=post('/api/photo',{'image':base64.b64encode(f.getvalue()).decode()});self.assertEqual(state['stage'],'price')
+            image=base64.b64encode(f.getvalue()).decode()
+            state=post('/api/photo',{'image':image})
+            self.assertEqual(state['stage'],'price')
             self.assertEqual(client.get(self.base+'/photo/'+state['product']['photo']).status_code,200)
             for t in ['300','yes']:
                 state=post('/api/chat',{'message':t});self.assertEqual(client.get(self.base+'/api/history').json()['listings'],[])
@@ -412,7 +461,7 @@ class HTTPFlow(unittest.TestCase):
             self.assertEqual(state['stage'],'final_confirm');self.assertEqual(state['product'],saved);self.assertFalse(state['approval_voice'])
             self.assertEqual(client.get(self.base+'/api/history').json()['listings'],[])
             state=post('/api/chat',{'message':'continue my product'});self.assertTrue(state['approval_voice'])
-            state=post('/api/chat',{'message':'yes'});self.assertEqual(state['stage'],'chat')
+            state=post('/api/chat',{'message':'yes','artisan':'Asha'});self.assertEqual(state['stage'],'chat')
             history=client.get(self.base+'/api/history').json();self.assertEqual(len(history['listings']),1);self.assertEqual(history['sales'],[])
             url=history['listings'][0]['url'];self.assertIn('Bamboo basket',client.get(self.base+url).text)
             listing=history['listings'][0];store_url='/marketplace/product/'+listing['id']
@@ -429,6 +478,12 @@ class HTTPFlow(unittest.TestCase):
             self.assertEqual(requests.get(self.base+store_url).status_code,404)
 
             self.assertEqual(requests.get(self.base+url).status_code,401)
+            self.assertEqual(state['navigate'],url)
+            page=client.get(self.base+url).text
+            for label in ['Test Amazon connection','Made by Asha','Sample not tested','Buy Now','Add to Cart','Product details']:
+                self.assertIn(label,page)
+            self.assertNotIn('Sample accepted',page)
+            self.assertEqual(requests.post(self.base+'/api/amazon-test',json={'id':url.split('/')[-1]}).status_code,401)
             self.assertEqual(post('/api/chat',{'message':'Open the product listing'})['navigate'],url)
             self.assertIn(url,client.get(self.base+'/listings').text)
             self.assertNotIn(url,requests.get(self.base+'/listings').text)

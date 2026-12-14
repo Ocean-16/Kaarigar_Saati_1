@@ -301,3 +301,16 @@ $('sendPhoto').onclick=async()=>{
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden){resumeAfterCamera=false;stopCamera()}});
 window.addEventListener('pagehide',resetPhoto);
+
+if(window.visualViewport){
+ const viewport=window.visualViewport;
+ const fitKeyboard=()=>{
+  const editing=document.activeElement===$('message');
+  const inset=editing&&viewport.scale===1?Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop):0;
+  document.documentElement.style.setProperty('--keyboard',inset+'px');
+ };
+ viewport.addEventListener('resize',fitKeyboard);
+ viewport.addEventListener('scroll',fitKeyboard);
+ $('message').addEventListener('focus',fitKeyboard);
+ $('message').addEventListener('blur',fitKeyboard);
+}

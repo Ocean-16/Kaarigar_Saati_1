@@ -1,6 +1,8 @@
 import json, re, math, datetime, logging
 from decimal import Decimal, InvalidOperation
 from marketplace import publish
+from product_match import check_photo
+from photo_quality import BLUR,SMALL,GLARE,HAZY
 from lyzr import LyzrError
 from market import research, report as market_report
 from assistant_tasks import route as route_task, words as task_words, task_reply, material_flow, stats as account_stats
@@ -53,7 +55,7 @@ def offline_handle(s,text,ai,sid,listings,sales,save_listing):
     if t in {'my listings','show my listings','my products'}:
         s['_event']='records'
         s['_navigate']=listings[0]['url'] if len(listings)==1 else '/listings'
-        return '\n'.join(f"{x['product']['name']} — ₹{x['product']['price']:g} — demo: {x['url']}" for x in listings) if listings else 'You have no saved listings yet.'
+        return '\n'.join(f"{x['product']['name']} — ₹{x['product']['price']:g} — demo: {x['url']}" for x in listings) if listings else 'You have no saved listings yet for this account.'
     if stage=='chat':
         if re.search(r'\b(sell|list|post|publish)\b',t) and not re.search(r'\b(how|why|can you explain|where|what)\b',t): return start(s)
         if ai.ready:
@@ -108,18 +110,29 @@ def offline_handle(s,text,ai,sid,listings,sales,save_listing):
         return 'Choose name, material, story, cost, quantity, category, photo or price.'
     return 'Please start a new listing or ask me a question.'
 
-def photo(s,filename,path,ai,sid,dimensions,blur,*,analyze_image=True):
+def inspect_capture(source,product,dimensions,issue):
+    if min(dimensions)<300:
+        return 'retake',SMALL
+    # Soft focus, haze and small highlights can often be improved. Only block
+    # unusable frames and a confident match to a different product.
+    if issue and issue not in (BLUR, GLARE, HAZY):
+        return 'retake',BLUR if issue is True else issue
+    result,detected=check_photo(source,product)
+    name=product['name']
+    if result=='mismatch':
+        return 'retake',f"This looks more like {detected} than {name}. Please retake the photo with {name} centred in the frame."
+    if result=='match':
+        return 'match',f"The photo looks consistent with {name}."
+    return 'usable',''
+
+def photo(s,filename,path,ai,sid,dimensions,issue,*,observation=None,analyze_image=True):
     if s['stage']!='photo': return 'Start selling a product before attaching a picture.'
-    if min(dimensions)<300: return 'This picture is too small. Please take a larger, clear photo of the whole product.'
-    if blur: return 'This picture may be blurry. Please retake it in good light with the product in focus.'
-    p=s['product']; p['photo']=filename
-    report='I checked the photo size and basic sharpness. I cannot identify the product visually without connected Lyzr image analysis.'
-    if analyze_image and ai.ready and ai.upload_url:
-        try:
-            asset=ai.image_asset(path)
-            report=ai.chat(sid+'-vision','Inspect the attached image only. Describe visible product and whether the whole product is clear. If you cannot see the image, say so. Do not invent details.',[asset])
-        except Exception: logging.warning('Lyzr vision unavailable'); report+=' Live image analysis could not be completed.'
-    if not analyze_image:report='Product photo prepared and approved. No unseen product details were generated.'
+    p=s['product']
+    result,report=inspect_capture(path,p,dimensions,issue) if analyze_image else ('usable','Product photo prepared and approved. No unseen product details were generated.')
+    if result=='retake':
+        return report
+    p['photo']=filename
+    report=observation or report
     s['photo_notice']=report
     try: market=research(p)
     except Exception:
@@ -127,7 +140,9 @@ def photo(s,filename,path,ai,sid,dimensions,blur,*,analyze_image=True):
     s['market']=market
     s['stage']='price'
     canonical=market_report(market,p['cost'])
-    return report+'\n\n'+canonical+'\n\nWhat selling price would you like?'
+    if market.get('items'):
+        s['_sources']='\n'.join(f"{x['name']} — ₹{x['price']:g} — {x['url']}" for x in market['items'])
+    return (report+'\n\n' if report else '')+canonical+'\n\nWhat selling price would you like?'
 
 # AI interprets messages; only the deterministic backend can change approval state or publish.
 OPTIONAL_FIELDS={'dimensions','weight','colour','use','method','description'}
@@ -150,6 +165,21 @@ def apply_details(p,updates):
             if not v:continue
         if p.get(k)!=v: p[k]=v; changed=True
     return changed
+
+# Match typed and spoken requests locally, without sending navigation to Lyzr.
+LISTING_REQUEST=re.compile(
+    r"(?:(?:please|can you|could you|can i|i want to|i wanna|i'd like to|i would like to) )?"
+    r"(?:(?:show(?: me)?|view|open|see|go to|take me to|check|look at) )?"
+    r"(?:(?:my|the|all|all my) )?(?:saved |published )?"
+    r"(?:(?:product |listing )?previews?|(?:product )?listings?|products)"
+    r"(?: (?:in|on) (?:the )?(?:simulated|demo|virtual|local) market(?:place)?)?"
+    r"(?: please)?"
+)
+
+def wants_listing(text):
+    phrase=' '.join(text.replace('’',"'").replace(',',' ').split())
+    return bool(LISTING_REQUEST.fullmatch(phrase) or
+                re.fullmatch(r'(?:please )?preview (?:my|the) (?:product|listing)s?',phrase))
 
 def handle(s,text,ai,sid,listings,sales,save_listing):
     stage=s['stage']; t=norm(text)
@@ -178,6 +208,9 @@ def handle(s,text,ai,sid,listings,sales,save_listing):
             previous=next((x['text'] for x in reversed(s.get('history',[])) if x.get('role')=='assistant'),None)
             return task_reply(s,previous or voice_actions.words(s)[command])
         return task_reply(s,voice_actions.words(s)[command])
+    if wants_listing(t) and (stage=='chat' or t!='products'):
+        s.pop('material_request',None)
+        return offline_handle(s,'my listings',ai,sid,listings,sales,save_listing)
     task=route_task(s,text,listings,sales)
     if task is not None: return task
     if t in {'cancel','cancel listing','start over'}:
