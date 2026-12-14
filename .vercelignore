@@ -8,3 +8,6 @@ __pycache__/
 *.db
 *.key
 *.pyc
+static/assets/feature-*.png
+static/assets/sample-*.png
+static/assets/studio-potter.png

@@ -1,7 +1,21 @@
 import os, json, sqlite3, secrets, logging, threading, re, html, base64, io, uuid, time
 from pathlib import Path
+from tempfile import gettempdir
 import errno,hashlib
 from http.client import HTTPConnection,HTTPException
+from flask import Flask
+from cloud import make_app
+
+# Hosted workers can have Vercel system variables disabled.
+HOSTED = os.getenv('VERCEL') == '1' or any(os.getenv(name) for name in (
+    'VERCEL_ENV', 'VERCEL_URL', 'VERCEL_PROJECT_PRODUCTION_URL', 'LAMBDA_TASK_ROOT'))
+if HOSTED:
+    os.environ['VERCEL'] = '1'
+    configured = Path(os.getenv('SAATI_DATA_DIR') or '/tmp/saati').resolve()
+    if not any(configured.is_relative_to(root) for root in (Path('/tmp').resolve(), Path(gettempdir()).resolve())):
+        configured = Path('/tmp/saati')
+    os.environ['SAATI_DATA_DIR'] = str(configured)
+
 from enhance import enhance,browser_settings
 from photo_quality import quality_issue
 from amazon_sandbox import sandbox_test
@@ -23,16 +37,13 @@ from dataclasses import asdict
 from material_market import configured as material_search_configured
 
 ROOT=Path(__file__).resolve().parent
-HOSTED=os.getenv('VERCEL')=='1'
-if HOSTED:
-    os.environ.setdefault('SAATI_DATA_DIR','/tmp/saati')
-else:
+if not HOSTED:
     load_dotenv(ROOT/'.env')
 POSTGRES=HOSTED and bool(os.getenv('DATABASE_URL'))
-DATA=Path(os.environ.get('SAATI_DATA_DIR',str(ROOT/'data'))); DATA.mkdir(parents=True,exist_ok=True)
+DATA=Path(os.environ.get('SAATI_DATA_DIR',str(ROOT/'data')))
 os.environ.setdefault('HF_MODULES_CACHE',str(DATA/'hf-modules'))
 os.environ.setdefault('NUMBA_CACHE_DIR',str(DATA/'numba-cache'))
-UPLOADS=DATA/'photos'; UPLOADS.mkdir(exist_ok=True)
+UPLOADS=DATA/'photos'
 DB=DATA/'saati.db'; LOCK=threading.RLock(); MAX_BODY=12*1024*1024
 Image.MAX_IMAGE_PIXELS=20_000_000
 
@@ -46,6 +57,7 @@ def connect():
     return db
 
 def init_db():
+    UPLOADS.mkdir(parents=True,exist_ok=True)
     with connect() as db:
         if POSTGRES:
             db.lock('saati-schema')
@@ -66,9 +78,6 @@ def ensure_db():
             if not _ready:
                 init_db()
                 _ready=True
-
-if not HOSTED:
-    ensure_db()
 
 def get_state(db,sid):
     row=db.execute('SELECT state FROM sessions WHERE id=?',(sid,)).fetchone()
@@ -143,6 +152,15 @@ def restore_photos(db,owner,names):
 
 def state_view(s,ai):
     return {'conversation_mode':s.get('conversation_mode','product'),'stage':s['stage'],'product':s['product'],'history':s['history'],'lyzr':getattr(ai,'configured',ai.ready),'vision_configured':vision_api.configured(),'auto_enhance':True,'marketplace':'demo','language':s.get('language','en-IN'),'market':s.get('market'),'photo_preview':s.get('photo_preview'),'material_market':s.get('material_market'),'material_request':s.get('material_request'),'search_configured':bool(os.getenv('SERPER_API_KEY','').strip()),'material_search_configured':material_search_configured(),'revision':s.get('revision',0),'approval_voice':bool(s.get('approval_voice',False)),'approval_language':s.get('approval_language')}
+
+PUBLIC_TYPES={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
+              '.json':'application/json; charset=utf-8','.js':'application/javascript; charset=utf-8'}
+PUBLIC_FILES=frozenset({
+    '/', '/style.css', '/app.js', '/guidance.js', '/access.js', '/account.js', '/tasks.js',
+    '/task-copy.json', '/photos.js', '/photo-copy.json', '/speech-end.js', '/listing.js',
+    '/journey.js', '/journey.css', '/voice-login.js', '/voice-actions.json', '/voice-actions.js', '/design.css',
+    '/craft-ui.js', '/craft-scenes.js', '/marketplace.css', '/marketplace.js', '/enhance.js',
+})
 
 class Handler(BaseHTTPRequestHandler):
     def photo_action(self,action):
@@ -440,29 +458,22 @@ class Handler(BaseHTTPRequestHandler):
         if getattr(self,'new_cookie',False): self.send_header('Set-Cookie',f'saati={self.sid}; Path=/; HttpOnly; SameSite=Strict'+('; Secure' if accounts.origin().startswith('https:') else ''))
         self.end_headers(); self.wfile.write(body)
     def do_GET(self):
-        self.sid=self.session(); path=urlparse(self.path).path
+        path=urlparse(self.path).path
         if not self.valid_host(path): return
-        with connect() as db:
-            who=accounts.account(db,self.sid)
-            self.actor=who["id"] if who else None
-        # Rendering or revisiting a page must not log out a valid session.
-        # New sign-ins, explicit sign-out and the existing expiry checks control access.
-        if path in {'/','/style.css','/app.js','/guidance.js','/access.js','/account.js','/tasks.js','/task-copy.json','/photos.js','/photo-copy.json','/speech-end.js','/listing.js'}:
-            name={'/':'index.html','/style.css':'style.css','/app.js':'app.js','/guidance.js':'guidance.js','/access.js':'access.js','/account.js':'account.js','/tasks.js':'tasks.js','/task-copy.json':'task-copy.json','/listing.js':'listing.js','/speech-end.js':'speech-end.js','/photos.js':'photos.js','/photo-copy.json':'photo-copy.json'}[path]
-            return self.send(200,(ROOT/'static'/name).read_bytes(),{'index.html':'text/html; charset=utf-8','style.css':'text/css','app.js':'application/javascript','guidance.js':'application/javascript','access.js':'application/javascript','account.js':'application/javascript','tasks.js':'application/javascript','task-copy.json':'application/json; charset=utf-8','listing.js':'application/javascript','speech-end.js':'application/javascript','photos.js':'application/javascript','photo-copy.json':'application/json; charset=utf-8'}[name])
-        if path in {'/journey.js','/journey.css','/voice-login.js','/voice-actions.json','/voice-actions.js','/design.css','/craft-ui.js','/craft-scenes.js'}:
-            asset=ROOT/'static'/path.lstrip('/')
-            return self.send(200,asset.read_bytes(),'application/json; charset=utf-8' if path.endswith('.json') else 'text/css; charset=utf-8' if path.endswith('.css') else 'application/javascript; charset=utf-8')
+        if path in PUBLIC_FILES:
+            asset=ROOT/'static'/('index.html' if path=='/' else path[1:])
+            return self.send(200,asset.read_bytes(),PUBLIC_TYPES[asset.suffix])
         if re.fullmatch(r'/assets/(?:fonts/)?[A-Za-z0-9_-]+\.(?:png|jpg|woff2|txt)',path):
             asset=ROOT/'static'/path.lstrip('/')
             if not asset.is_file():return self.send(404,{'error':'Asset unavailable.'})
             kind='image/png' if path.endswith('.png') else 'image/jpeg' if path.endswith('.jpg') else 'font/woff2' if path.endswith('.woff2') else 'text/plain; charset=utf-8'
             return self.send(200,asset.read_bytes(),kind,cache_control='private, max-age=86400')
-        if path=='/api/account':
-            with connect() as db: return self.send(200,self.account_view(db))
-        if path in {'/marketplace.css','/marketplace.js'}:
-            asset=ROOT/'static'/path.lstrip('/')
-            return self.send(200,asset.read_bytes(),'application/json; charset=utf-8' if path.endswith('.json') else 'text/css; charset=utf-8' if path.endswith('.css') else 'application/javascript; charset=utf-8')
+        self.sid=self.session()
+        with connect() as db:
+            who=accounts.account(db,self.sid)
+            self.actor=who["id"] if who else None
+            if path=='/api/account':
+                return self.send(200,self.account_view(db))
         if path=='/marketplace' or re.fullmatch(r'/marketplace/product/(?:[a-f0-9]{32}|DEMO-[A-Z]+-[0-9]{3})',path):
             import demo_market
             try:raw=parse_qs(urlparse(self.path).query,keep_blank_values=True,max_num_fields=20)
@@ -490,8 +501,6 @@ class Handler(BaseHTTPRequestHandler):
             page=(ROOT/'static/enhance.html').read_text(encoding='utf-8')
             provider='gemini' if vision_api.configured() else 'local'
             return self.send(200,page.replace('{{provider}}',provider),'text/html; charset=utf-8')
-        if path=='/enhance.js':
-            return self.send(200,(ROOT/'static/enhance.js').read_bytes(),'application/javascript')
         if path=='/api/state':
             with connect() as db: return self.send(200,state_view(get_state(db,self.actor),Lyzr()))
         if path=='/api/history':
@@ -764,6 +773,7 @@ def saati_running(port):
         connection.close()
 
 def main():
+    ensure_db()
     port=int(os.getenv('PORT','8000'))
     try:
         server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
@@ -785,9 +795,9 @@ def main():
         print(f'Karigar Saati: {accounts.origin()}/',flush=True)
         server.serve_forever()
 
-if HOSTED:
-    from cloud import make_app
-    app=make_app(Handler,ensure_db)
+# Export the WSGI application even during deployment discovery.
+app = Flask(__name__, static_folder=None)
+make_app(Handler, ensure_db, app=app, public_files=PUBLIC_FILES)
 
 if __name__=='__main__':
     main()

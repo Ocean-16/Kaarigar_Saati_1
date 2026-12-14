@@ -222,10 +222,10 @@ been migrated: using a hosted speech provider requires a chosen provider, usable
 API credentials, language checks and confirmation of its free allowance. Do not
 silently switch providers or upload existing speaker-enrollment recordings.
 
-`LYZR_MAX_REQUESTS_PER_DAY=20` caps outbound chat attempts globally across this
+Leave `LYZR_MAX_REQUESTS_PER_DAY` unset or blank for no app limit. A positive value caps outbound chat attempts globally across this
 server's accounts, per UTC day, including failures and optional narration or
 translation calls. Set 0 to stop chat requests. Invalid configuration also stops
-requests; values above 100 are clamped to 100. The shared counter is stored in
+requests. The shared counter is stored in
 `SAATI_DATA_DIR/ai-budget.db`, survives restarts and reserves attempts atomically.
 There are no automatic retries. Changing/deleting the data directory resets the
 counter; other applications using the same provider key are outside this cap.
@@ -488,11 +488,9 @@ quantities are parsed without Lyzr. Unknown/negated/ranged amounts are not guess
 Literal Hindi `हा` is accepted as yes; compound or unclear approval still cannot
 publish. Unclear short confirmations repeat the review without a paid AI call.
 
-The Lyzr limit remains 20 attempts per UTC day by default, shared across accounts.
-“AI request allowance” is this application guard, not a payment demand or a
-provider credit-balance reading. No limit was raised, usage reset, or paid top-up
-enabled. Complex messages still use Lyzr when available; ambiguous intake at the
-cap asks the current question again instead of saving arbitrary sentences.
+An optional daily Lyzr limit applies across accounts. Provider credits and
+billing remain separate. At a configured limit, ambiguous intake asks the
+current question again to avoid saving arbitrary sentences.
 
 Install optional photo captions with:
 
@@ -620,7 +618,9 @@ The merged version keeps the Vercel/Flask entry point, PostgreSQL adapter, respo
 
 Published demo products open their listing and become searchable by name or ID in `/marketplace`. The listing includes a browser-only shopping simulation. **Test Amazon connection** explicitly runs the existing static SP-API sandbox fixture, with no artisan product or photo in that request. Publishing does not automatically call Amazon. Store sandbox credentials only in the ignored `.env.amazon`, following `.env.amazon.example`.
 
-The default Lyzr allowance remains 20 attempts per UTC day. PostgreSQL deployments share this counter across workers. No cap is raised by the merge. Photo enhancement and fixture-based tests do not spend Lyzr credits.
+There is no default daily Lyzr request limit. Remove any old `LYZR_MAX_REQUESTS_PER_DAY=20` setting to use this default. PostgreSQL deployments share the counter across workers when a limit is configured. Photo enhancement and fixture-based tests do not spend Lyzr credits.
+
+Vercel uses the Flask application exported in `app.py` and installs `requirements.txt`. Leave `SAATI_ORIGIN` unset for automatic Vercel URLs or set it to the exact HTTPS origin of a custom domain. Without `DATABASE_URL`, temporary storage may reset between requests. For local audio dependencies use `requirements-local.txt` or `run.sh`.
 
 On the lightweight Vercel build, local speech/speaker models are unavailable: PIN sign-in and typed chat work, while server audio endpoints report unavailable without consuming a voice trial. Experimental voice-only access requires a server with the speech and speaker models installed; it is not verified by typing the displayed challenge. No passkey prompts are added. Local speech continues to use the existing model setup.
 
