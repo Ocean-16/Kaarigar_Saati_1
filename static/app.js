@@ -1,32 +1,107 @@
 'use strict';
 const $=id=>document.getElementById(id);
 let state={stage:'chat',product:{},history:[],revision:0}, mode='chat',busy=false,chosen=null,ready=false;
-let voiceOn=false, recognition=null, speaking=false, generation=0, restartTimer=null, silentRuns=0, speechWatch=null;
+let speechRate=.92;
+let voiceOn=false, recognition=null, speaking=false, generation=0, restartTimer=null, silentRuns=0, speechWatch=null, voiceTranscribing=false;
 const welcome='Namaste! I am Saati, your craft companion. Would you like to sell a product, check past sales, or talk about your craft?';
 const greetings={'hi-IN':'नमस्ते! मैं साथी हूँ। क्या आप अपना सामान बेचना चाहते हैं या अपने काम के बारे में बात करना चाहते हैं?','kn-IN':'ನಮಸ್ಕಾರ! ನಾನು ಸಾತಿ. ನಿಮ್ಮ ಉತ್ಪನ್ನವನ್ನು ಮಾರಲು ಅಥವಾ ನಿಮ್ಮ ಕರಕುಶಲದ ಬಗ್ಗೆ ಮಾತನಾಡಲು ಬಯಸುತ್ತೀರಾ?','te-IN':'నమస్కారం! నేను సాతి. మీరు మీ వస్తువును అమ్మాలనుకుంటున్నారా లేదా మీ కళ గురించి మాట్లాడాలనుకుంటున్నారా?','ta-IN':'வணக்கம்! நான் சாதி. உங்கள் பொருளை விற்க விரும்புகிறீர்களா அல்லது உங்கள் கைவினையைப் பற்றி பேச விரும்புகிறீர்களா?','ml-IN':'നമസ്കാരം! ഞാൻ സാതി. നിങ്ങളുടെ ഉൽപ്പന്നം വിൽക്കണോ അതോ കരകൗശലത്തെക്കുറിച്ച് സംസാരിക്കണോ?','mr-IN':'नमस्कार! मी साथी आहे. तुम्हाला वस्तू विकायची आहे की तुमच्या कलेविषयी बोलायचे आहे?','bn-IN':'নমস্কার! আমি সাথী। আপনি পণ্য বিক্রি করতে চান, নাকি আপনার কাজ নিয়ে কথা বলতে চান?','gu-IN':'નમસ્તે! હું સાથી છું. તમે વસ્તુ વેચવા માંગો છો કે તમારી કળા વિશે વાત કરવા માંગો છો?','pa-IN':'ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਮੈਂ ਸਾਥੀ ਹਾਂ। ਕੀ ਤੁਸੀਂ ਆਪਣੀ ਚੀਜ਼ ਵੇਚਣਾ ਚਾਹੁੰਦੇ ਹੋ ਜਾਂ ਆਪਣੇ ਕੰਮ ਬਾਰੇ ਗੱਲ ਕਰਨੀ ਹੈ?','ur-IN':'السلام علیکم! میں ساتھی ہوں۔ کیا آپ اپنا سامان بیچنا چاہتے ہیں یا اپنے ہنر کے بارے میں بات کرنا چاہتے ہیں؟'};
 const languages={'en-IN':'English','as-IN':'অসমীয়া','bn-IN':'বাংলা','brx-IN':'बड़ो','doi-IN':'डोगरी','gu-IN':'ગુજરાતી','hi-IN':'हिन्दी','kn-IN':'ಕನ್ನಡ','ks-IN':'کٲشُر','kok-IN':'कोंकणी','mai-IN':'मैथिली','ml-IN':'മലയാളം','mni-IN':'Manipuri','mr-IN':'मराठी','ne-IN':'नेपाली','or-IN':'ଓଡ଼ିଆ','pa-IN':'ਪੰਜਾਬੀ','sa-IN':'संस्कृतम्','sat-IN':'Santali','sd-IN':'سنڌي','ta-IN':'தமிழ்','te-IN':'తెలుగు','ur-IN':'اردو'};
 for(const id of ['voiceLanguage','startLanguage'])for(const [code,label] of Object.entries(languages)){const opt=document.createElement('option');opt.value=code;opt.textContent=label;$(id).append(opt)}
 function selected(){return $('voiceLanguage').value||'en-IN'}
+$('startLanguage').onchange=()=>syncLang($('startLanguage').value);
 function syncLang(lang){if(languages[lang]){$('voiceLanguage').value=lang;$('startLanguage').value=lang}if(typeof renderTaskMenu==='function')renderTaskMenu()}
 function appendText(el,role,text){for(const part of text.split(/(\/listing\/[a-f0-9]{32}|https:\/\/[^\s<>]+)/g)){if(role==='assistant'&&(/^\/listing\/[a-f0-9]{32}$/.test(part)||part.startsWith('https://'))){const a=document.createElement('a');a.href=part;if(part.startsWith('https://'))a.target='_blank';a.rel='noopener noreferrer';a.textContent=part.startsWith('/listing/')?'Open demo listing':part;el.append(a)}else el.append(document.createTextNode(part))}}
-function bubble(role,text,evidence){const b=document.createElement('div');b.className='bubble '+role;appendText(b,role,text);if(evidence){const d=document.createElement('details');const title=document.createElement('summary');title.textContent='Details and sources';d.append(title);appendText(d,'assistant',evidence);b.append(d)}$('messages').append(b)}
-function voiceStatus(text){$('voiceStatus').textContent=text;$('mic').setAttribute('aria-pressed',String(voiceOn));$('mic').setAttribute('aria-label',voiceOn?'Pause voice conversation':'Resume voice conversation');$('mic').title=voiceOn?'Pause listening':'Resume listening';$('voicePause').textContent=voiceOn?'Pause voice':'Resume voice';$('voicePause').setAttribute('aria-pressed',String(!voiceOn))}
-function stopRecognition(){clearTimeout(restartTimer);restartTimer=null;const r=recognition;recognition=null;if(r){r.onresult=r.onend=r.onerror=null;try{r.abort()}catch(_){}}}
-function stopSpeech(){clearTimeout(speechWatch);speechWatch=null;speaking=false;if(window.speechSynthesis)window.speechSynthesis.cancel()}
-function pauseVoice(message='Voice paused. Tap the microphone to continue.'){generation++;voiceOn=false;stopRecognition();stopSpeech();voiceStatus(message)}
-function scheduleListen(delay=300){clearTimeout(restartTimer);if(mode!=='voice'||!voiceOn||busy||speaking||!ready||document.hidden)return;const g=generation;restartTimer=setTimeout(()=>{if(g===generation)listen()},delay)}
-function listen(){if(!voiceOn||mode!=='voice'||busy||speaking||recognition||document.hidden)return;const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Speech){pauseVoice('Speech recognition is unavailable. Try Chrome or Edge, or use chat.');return}
- const r=new Speech(),g=generation,revision=state.revision,stage=state.stage,lang=selected();recognition=r;r.lang=lang;r.continuous=false;r.interimResults=false;r.maxAlternatives=1;let sent=false;
- r.onresult=e=>{if(g!==generation||recognition!==r||sent||!voiceOn||busy||speaking)return;let text='';for(let i=e.resultIndex||0;i<e.results.length;i++){if(e.results[i].isFinal!==false)text+=' '+e.results[i][0].transcript}text=text.trim();if(!text)return;sent=true;silentRuns=0;stopRecognition();$('message').value=text;send(text,{voice:true,expected_revision:revision,expected_stage:stage,language:lang}).then(ok=>{if(ok)$('message').value=''})};
- r.onerror=e=>{if(g!==generation||recognition!==r)return;const reason=e.error||'';if(reason==='no-speech'){return}pauseVoice(reason==='not-allowed'||reason==='service-not-allowed'?'Microphone permission is needed. Allow it, then resume.':reason==='language-not-supported'?'Speech is not available in this language. Choose another language or type.':'I could not hear you. Resume voice or type your message.')};
- r.onend=()=>{if(g!==generation||recognition!==r)return;recognition=null;if(sent)return;silentRuns++;if(silentRuns>=3){pauseVoice('I did not hear anything. Tap the microphone when you are ready.');return}scheduleListen(600)};
- try{r.start();voiceStatus('Listening… speak when ready.')}catch(_){pauseVoice('Could not start the microphone. Tap to retry.')}
+let animatedMessageKeys=new Set(),messageKeyCounts=new Map();
+function bubble(role,text,evidence){const base=JSON.stringify([role,text,evidence||'']);const occurrence=messageKeyCounts.get(base)||0;messageKeyCounts.set(base,occurrence+1);const key=JSON.stringify([base,occurrence]);const fresh=!animatedMessageKeys.has(key);animatedMessageKeys.add(key);const b=document.createElement('div');b.className='bubble '+role+(fresh?' message-arriving':'');appendText(b,role,text);if(evidence){const d=document.createElement('details');const title=document.createElement('summary');title.textContent='Details and sources';d.append(title);appendText(d,'assistant',evidence);b.append(d)}$('messages').append(b)}
+function voiceStatus(text){
+ $('voiceStatus').textContent=text;const active=recognition?.recorder?.state==='recording';$('conversation').setAttribute('data-voice-state',active?'listening':voiceTranscribing?'transcribing':speaking?'speaking':'idle');
+ $('mic').setAttribute('aria-pressed',String(active));$('mic').setAttribute('aria-label',active?recordingWords().stop:recordingWords().start);
+ $('mic').title=active?recordingWords().stop:recordingWords().start;
+ $('mic').disabled=busy||voiceTranscribing||!!recognition?.preparing;
+ $('voicePause').textContent=voiceOn?'Pause voice':'Resume voice';$('voicePause').setAttribute('aria-pressed',String(!voiceOn));
 }
+function stopRecognition(){clearTimeout(restartTimer);restartTimer=null;const r=recognition;recognition=null;voiceTranscribing=false;releaseRecording(r);}
+function stopSpeech(){clearTimeout(speechWatch);speechWatch=null;speaking=false;if(window.speechSynthesis)window.speechSynthesis.cancel()}
+function pauseVoice(message='Voice paused. Tap the microphone to continue.'){generation++;voiceOn=false;stopRecognition();stopSpeech();voiceStatus(message);if(ready)render()}
+function scheduleListen(delay=300){clearTimeout(restartTimer);if(mode!=='voice'||!voiceOn||busy||voiceTranscribing||speaking||!ready||document.hidden)return;const g=generation;restartTimer=setTimeout(()=>{if(g===generation)listen()},delay)}
+const recordWords={
+ 'en-IN':{ready:'Opening microphone…',recording:'Recording… tap the microphone again to send.',processing:'Recognizing your message…',short:'That recording was too short. Tap the microphone and speak clearly.',failed:'I could not hear that message. Tap the microphone and try again.',permission:'Allow microphone access, then tap the microphone again.',unsupported:'Audio recording is unavailable. Check microphone permission or try Chrome or Safari.',stop:'Stop and send recording',start:'Record a voice message'},
+ 'hi-IN':{ready:'माइक्रोफ़ोन खुल रहा है…',recording:'रिकॉर्डिंग चल रही है। भेजने के लिए माइक्रोफ़ोन फिर दबाएँ।',processing:'आपकी बात समझ रही हूँ…',short:'रिकॉर्डिंग बहुत छोटी थी। माइक्रोफ़ोन दबाकर साफ़ बोलें।',failed:'बात साफ़ सुनाई नहीं दी। माइक्रोफ़ोन दबाकर फिर बोलें।',permission:'माइक्रोफ़ोन की अनुमति दें, फिर उसे दबाएँ।',unsupported:'रिकॉर्डिंग उपलब्ध नहीं है। माइक्रोफ़ोन की अनुमति जाँचें या क्रोम या सफारी खोलें।',stop:'रिकॉर्डिंग रोकें और भेजें',start:'बोलकर संदेश रिकॉर्ड करें'},
+ 'as-IN':{ready:'মাইক্ৰ’ফোন খুলি আছে…',recording:'ৰেকৰ্ডিং চলি আছে। পঠিয়াবলৈ মাইক্ৰ’ফোন আকৌ টিপক।',processing:'আপোনাৰ কথা বুজিবলৈ চেষ্টা কৰি আছোঁ…',short:'ৰেকৰ্ডিং বহুত চুটি আছিল। মাইক্ৰ’ফোন টিপি স্পষ্টকৈ কওক।',failed:'কথা স্পষ্টকৈ শুনা নগ’ল। মাইক্ৰ’ফোন টিপি আকৌ কওক।',permission:'মাইক্ৰ’ফোনৰ অনুমতি দি আকৌ টিপক।',unsupported:'ৰেকৰ্ডিং উপলব্ধ নহয়। মাইক্ৰ’ফোনৰ অনুমতি পৰীক্ষা কৰক বা ক্ৰোম বা ছাফাৰী খোলক।',stop:'ৰেকৰ্ডিং বন্ধ কৰি পঠিয়াওক',start:'মাতেৰে বাৰ্তা ৰেকৰ্ড কৰক'},
+ 'te-IN':{ready:'మైక్రోఫోన్ తెరుస్తున్నాము…',recording:'రికార్డ్ అవుతోంది. పంపడానికి మైక్రోఫోన్ మళ్లీ నొక్కండి.',processing:'మీ మాటలు గుర్తిస్తున్నాము…',short:'రికార్డింగ్ చాలా చిన్నగా ఉంది. మైక్రోఫోన్ నొక్కి స్పష్టంగా మాట్లాడండి.',failed:'మీ మాటలు స్పష్టంగా వినిపించలేదు. మైక్రోఫోన్ నొక్కి మళ్లీ చెప్పండి.',permission:'మైక్రోఫోన్ అనుమతి ఇచ్చి మళ్లీ నొక్కండి.',unsupported:'రికార్డింగ్ అందుబాటులో లేదు. అనుమతి తనిఖీ చేయండి లేదా క్రోమ్ లేదా సఫారీ తెరవండి.',stop:'రికార్డింగ్ ఆపి పంపండి',start:'వాయిస్ సందేశం రికార్డ్ చేయండి'}
+};
+const recordingWords=()=>recordWords[selected()]||recordWords['en-IN'];
+function releaseRecording(r){
+ if(!r)return;
+ clearTimeout(r.autoStop);clearTimeout(r.deadline);
+ r.controller?.abort();r.cancelCapture?.();r.cancelCapture=null;
+ if(r.recorder){r.recorder.ondataavailable=r.recorder.onstop=r.recorder.onerror=null;if(r.recorder.state==='recording')r.recorder.stop();}
+ r.stream?.getTracks().forEach(track=>track.stop());r.stream=null;r.chunks=[];
+}
+function recordedBlob(r){return new Promise((resolve,reject)=>{
+ let timer;const finish=error=>{clearTimeout(timer);r.cancelCapture=null;error?reject(error):resolve(new Blob(r.chunks,{type:r.recorder.mimeType}));};
+ r.cancelCapture=()=>finish(new DOMException('Cancelled','AbortError'));
+ timer=setTimeout(()=>finish(new Error('Recording did not finish')),5000);
+ r.recorder.onstop=()=>finish();r.recorder.onerror=()=>finish(new Error('Recording failed'));
+ if(r.recorder.state==='recording')r.recorder.stop();else finish();
+});}
+const encodedMessage=blob=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});
+async function submitRecording(r){
+ if(!r||r!==recognition||r.submitted||r.preparing)return;
+ r.submitted=true;clearTimeout(r.autoStop);voiceTranscribing=true;
+ try{
+  const elapsed=Date.now()-r.started,blobPromise=recordedBlob(r);
+  voiceStatus(recordingWords().processing);render();
+  const blob=await blobPromise;
+  r.stream?.getTracks().forEach(track=>track.stop());r.stream=null;
+  if(r!==recognition||r.g!==generation||!voiceOn)return;
+  if(elapsed<300||!blob.size){pauseVoice(recordingWords().short);return;}
+  if(blob.size>3*1024*1024)throw new Error('Recording too large');
+  const recording=await encodedMessage(blob);
+  if(r!==recognition||r.g!==generation||!voiceOn)return;
+  r.controller=new AbortController();r.deadline=setTimeout(()=>r.controller.abort(),90000);
+  const result=await call('/api/transcribe',{recording,language:r.lang,expected_revision:r.revision,expected_stage:r.stage},r.controller.signal);
+  clearTimeout(r.deadline);
+  if(r!==recognition||r.g!==generation||!voiceOn)return;
+  if(!result.text?.trim())throw new Error('No clear speech');
+  recognition=null;voiceTranscribing=false;releaseRecording(r);silentRuns=0;
+  $('message').value=result.text;
+  if(await send(result.text,{voice:true,language:r.lang,expected_revision:r.revision,expected_stage:r.stage}))$('message').value='';
+ }catch(error){
+  if(r!==recognition||r.g!==generation)return;
+  if(error.status===409){try{state=await call('/api/state');syncLang(state.language)}catch(_){}}
+  $('error').textContent=error.status===401||error.status===403?'Please sign in and choose how to continue.':error.status===409?'The conversation changed. Please record again.':recordingWords().failed;
+  pauseVoice($('error').textContent);
+ }finally{releaseRecording(r);if(recognition===r){recognition=null;voiceTranscribing=false;}render();}
+}
+async function listen(){
+ if(!voiceOn||mode!=='voice'||busy||voiceTranscribing||speaking||recognition||document.hidden)return;
+ if(!window.MediaRecorder||!window.navigator?.mediaDevices?.getUserMedia){pauseVoice(recordingWords().unsupported);return;}
+ if(!recordWords[selected()]){pauseVoice('Recorded speech supports English, Hindi, Assamese and Telugu. Please choose one of these languages.');return;}
+ window.saatiStopGuidance?.();
+ const r={g:generation,revision:state.revision,stage:state.stage,lang:selected(),chunks:[],preparing:true,submitted:false};recognition=r;
+ voiceStatus(recordingWords().ready);render();$('error').textContent='';
+ try{
+  const stream=await window.navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});
+  if(recognition!==r||r.g!==generation||!voiceOn||document.hidden){stream.getTracks().forEach(track=>track.stop());return;}
+  r.stream=stream;
+  const types=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'];
+  const mimeType=types.find(type=>window.MediaRecorder.isTypeSupported(type));
+  r.recorder=new window.MediaRecorder(stream,mimeType?{mimeType}:{});
+  r.recorder.ondataavailable=event=>{if(event.data.size)r.chunks.push(event.data);};
+  r.recorder.onerror=()=>{if(recognition===r)pauseVoice(recordingWords().failed);};
+  r.recorder.onstop=()=>{if(recognition===r&&!r.submitted)submitRecording(r);};
+  r.started=Date.now();r.recorder.start();r.preparing=false;
+  r.autoStop=setTimeout(()=>submitRecording(r),15000);
+  voiceStatus(recordingWords().recording);render();
+ }catch(error){if(recognition===r)pauseVoice(recordingWords().permission);}
+}
+
 function spokenText(text){return text.replace(/\/listing\/[a-f0-9]{32}/g,'').replace(/https?:\/\/[^\s<>]+/g,'').replace(/[*#`]/g,'').trim()}
 function speak(text,lang,listenAfter=true){if(mode!=='voice'||!voiceOn)return;stopRecognition();stopSpeech();const g=++generation;const ss=window.speechSynthesis;if(!ss||!window.SpeechSynthesisUtterance){pauseVoice('Spoken replies are not available. You can read Saati’s answer or use chat.');return}
  const content=spokenText(text);if(!content){scheduleListen();return}const actual=lang||selected();const voices=ss.getVoices();const voice=voices.find(v=>v.lang.toLowerCase()===actual.toLowerCase())||voices.find(v=>v.lang.split('-')[0]===actual.split('-')[0]);
  if(voices.length&&!voice){pauseVoice('No matching spoken voice is installed for '+(languages[actual]||actual)+'. You can read the reply or choose a supported language.');return}
- const u=new SpeechSynthesisUtterance(content);u.lang=actual;if(voice)u.voice=voice;u.rate=.92;speaking=true;voiceStatus('Saati is speaking…');
+ const u=new SpeechSynthesisUtterance(content);u.lang=actual;if(voice)u.voice=voice;u.rate=speechRate;speaking=true;voiceStatus('Saati is speaking…');
  const finish=()=>{if(g!==generation)return;clearTimeout(speechWatch);speechWatch=null;speaking=false;if(listenAfter)scheduleListen(450);else pauseVoice("Voice paused. Tap the microphone to continue.")};
  u.onend=finish;u.onerror=()=>{if(g===generation)pauseVoice('I could not speak that reply. Read it on screen, then resume.')};
  // Do not automatically listen when synthesis silently stalls. Require a manual resume.
@@ -34,34 +109,78 @@ function speak(text,lang,listenAfter=true){if(mode!=='voice'||!voiceOn)return;st
  try{ss.speak(u)}catch(_){pauseVoice('Spoken replies are unavailable. Try chat.')}
 }
 function latest(){return (state.history||[]).filter(h=>h.role==='assistant').at(-1)}
-function replay(){const h=latest();const lang=selected();const text=h?.text||window.saatiTaskCopy?.[lang]?.greeting||greetings[lang]||welcome;voiceOn=true;silentRuns=0;speak(text,h?.language||(greetings[lang]?lang:'en-IN'))}
+function replay(){const h=latest();const lang=selected();const text=h?.text||window.saatiTaskCopy?.[lang]?.greeting||greetings[lang]||welcome;voiceOn=true;silentRuns=0;speak(text,h?.language||lang)}
 function resume(){if(!ready)return;voiceOn=true;silentRuns=0;generation++;stopRecognition();stopSpeech();if(['price_confirm','final_confirm'].includes(state.stage)){replay();return}scheduleListen(0)}
-function render(){const p=state.product||{},stage=state.stage;$('status').textContent=state.lyzr?'Saati · Demo':'Saati · Offline demo';$('messages').replaceChildren();bubble('assistant',window.saatiTaskCopy?.[selected()]?.greeting||greetings[selected()]||welcome);for(const h of state.history||[])bubble(h.role,h.text,h.evidence);if(busy)bubble('assistant','Saati is thinking…');$('messages').scrollTop=$('messages').scrollHeight;$('quick').hidden=stage!=='chat';$('confirm').hidden=!['price_confirm','final_confirm'].includes(stage);$('photoBox').hidden=stage!=='photo';$('cancel').hidden=stage==='chat';$('approvalNote').hidden=!['price_confirm','final_confirm'].includes(stage)||state.approval_voice||mode!=='voice';$('step').textContent=({'chat':'Ready to help','photo':'Product photo','price':'Choose selling price','price_confirm':'Confirm price','final_confirm':'Review and approve','edit':'Edit details'})[stage]||'Collecting details';$('details').replaceChildren();const labels={dimensions:'Dimensions',weight:'Weight',colour:'Colour',use:'Use',method:'Method',description:'Description',name:'Product',material:'Materials',story:'Story',cost:'Making cost',quantity:'Quantity',category:'Category',price:'Selling price'};for(const [k,label] of Object.entries(labels)){if(!(k in p))continue;const d=document.createElement('div');d.className='detail';const l=document.createElement('small');l.textContent=label;d.append(l,document.createTextNode((['cost','price'].includes(k)?'₹':'')+(p[k]||'Not provided')));$('details').append(d)}$('savedPhoto').hidden=!p.photo;if(p.photo)$('savedPhoto').src='/photo/'+p.photo;else $('savedPhoto').removeAttribute('src');for(const b of document.querySelectorAll('#conversation button,#cancel,#photo,#message,#voiceLanguage'))if(!['mic','voicePause','switchMode'].includes(b.id))b.disabled=busy;}
-async function call(path,payload){const r=await fetch(path,payload===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok){const e=Error(d.error||'Please try again.');e.status=r.status;throw e}return d}
-async function request(path,payload){if(busy||!ready)return false;window.saatiStopGuidance?.();const previousStage=state.stage;busy=true;generation++;stopRecognition();stopSpeech();$('error').textContent='';if(mode==='voice')voiceStatus('Saati is thinking…');render();let response=null;try{state=await call(path,{expected_revision:state.revision,language:selected(),...payload});response=state;syncLang(state.language);return true}catch(e){const wasVoice=mode==='voice'&&voiceOn;$('error').textContent=e.message||'Could not connect. Try again.';pauseVoice('Voice paused. Please check the latest message.');if(e.status===409){try{state=await call('/api/state');syncLang(state.language)}catch(_){}}if(wasVoice){voiceOn=true;speak('Something went wrong. Please check the latest message and try again. Your saved details are safe.','en-IN',false)}return false}finally{busy=false;render();if(response?.navigate){
+function render(){if($('resumeDraft'))$('resumeDraft').hidden=state.conversation_mode!=='questions'||state.stage==='chat';const p=state.product||{},stage=state.stage;$('status').textContent=state.lyzr?'Saati · Demo':'Saati · Offline demo';messageKeyCounts.clear();$('conversation').setAttribute('aria-busy',String(busy||voiceTranscribing));$('messages').replaceChildren();bubble('assistant',window.saatiTaskCopy?.[selected()]?.greeting||greetings[selected()]||welcome);for(const h of state.history||[])bubble(h.role,h.text,h.evidence);if(busy){const thinking=document.createElement('div');thinking.className='bubble thinking-bubble';thinking.setAttribute('role','status');const label=document.createElement('span');label.textContent=({'hi-IN':'साथी सोच रही है…','as-IN':'সাথীয়ে ভাবি আছে…','te-IN':'సాథీ ఆలోచిస్తోంది…'})[selected()]||'Saathi is thinking…';thinking.append(label);const dots=document.createElement('span');dots.className='thinking-dots';dots.setAttribute('aria-hidden','true');for(let i=0;i<3;i++)dots.append(document.createElement('i'));thinking.append(dots);$('messages').append(thinking)}$('messages').scrollTop=$('messages').scrollHeight;$('quick').hidden=stage!=='chat';$('confirm').hidden=state.conversation_mode==='questions'||!['price_confirm','final_confirm'].includes(stage);$('photoBox').hidden=state.conversation_mode==='questions'||stage!=='photo';$('cancel').hidden=stage==='chat';$('approvalNote').hidden=state.conversation_mode==='questions'||!['price_confirm','final_confirm'].includes(stage)||state.approval_voice||mode!=='voice';$('step').textContent=({'chat':'Ready to help','photo':'Product photo','price':'Choose selling price','price_confirm':'Confirm price','final_confirm':'Review and approve','edit':'Edit details'})[stage]||'Collecting details';if(state.conversation_mode==='questions'&&stage!=='chat')$('step').textContent=({'hi-IN':'ड्राफ्ट सुरक्षित है','as-IN':'খচৰা সুৰক্ষিত আছে','te-IN':'డ్రాఫ్ట్ భద్రంగా ఉంది'})[selected()]||'Draft saved while we talk';$('details').replaceChildren();const labels={dimensions:'Dimensions',weight:'Weight',colour:'Colour',use:'Use',method:'Method',description:'Description',name:'Product',material:'Materials',story:'Story',cost:'Making cost',quantity:'Quantity',category:'Category',price:'Selling price'};for(const [k,label] of Object.entries(labels)){if(!(k in p))continue;const d=document.createElement('div');d.className='detail';const l=document.createElement('small');l.textContent=label;d.append(l,document.createTextNode((['cost','price'].includes(k)?'₹':'')+(p[k]||'Not provided')));$('details').append(d)}$('savedPhoto').hidden=!p.photo;if(p.photo)$('savedPhoto').src='/photo/'+p.photo;else $('savedPhoto').removeAttribute('src');for(const b of document.querySelectorAll('#conversation button,#cancel,#photo,#message,#voiceLanguage,#photoProductName,#photoDescription'))if(!['mic','voicePause','switchMode'].includes(b.id))b.disabled=busy||voiceTranscribing||!!recognition?.preparing;$('mic').disabled=busy||voiceTranscribing||!!recognition?.preparing;window.saatiPhotos?.render();renderVoiceControls();updateNavigation();}
+async function call(path,payload,signal){const r=await fetch(path,payload===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal});const d=await r.json();if(!r.ok){const e=Error(d.error||'Please try again.');e.status=r.status;throw e}return d}
+async function request(path,payload){if(busy||voiceTranscribing||!ready)return false;window.saatiStopGuidance?.();const previousStage=state.stage;busy=true;generation++;stopRecognition();stopSpeech();$('error').textContent='';if(mode==='voice')voiceStatus('Saati is thinking…');render();let response=null;try{state=await call(path,{expected_revision:state.revision,language:selected(),...payload});response=state;syncLang(state.language);return true}catch(e){const wasVoice=mode==='voice'&&voiceOn;$('error').textContent=e.message||'Could not connect. Try again.';pauseVoice('Voice paused. Please check the latest message.');if(e.status===409){try{state=await call('/api/state');syncLang(state.language)}catch(_){}}if(wasVoice){voiceOn=true;speak(path.startsWith('/api/photo/')?e.message:'Something went wrong. Please check the latest message and try again. Your saved details are safe.',path.startsWith('/api/photo/')?selected():'en-IN',false)}return false}finally{busy=false;render();if(response?.navigate&&!$('conversation').hidden&&!listingView){
   stopCamera();window.location.assign(response.navigate);
- }else{
+ }else if(!$('conversation').hidden&&!listingView){
   if(state.stage!=='photo'){resetPhoto();resumeAfterCamera=false;}
-  else if(previousStage!=='photo'||(response&&path==='/api/photo'))openCamera();
+  else if(state.conversation_mode!=='questions'&&(previousStage!=='photo'||(response&&path==='/api/photo')))openCamera();
   if(response&&mode==='voice'&&voiceOn)speak(response.reply,response.speech_language);
  }}}
+function controlWords(){return window.saatiVoiceActions?.words(selected())||{};}
+function renderVoiceControls(){
+ const w=controlWords();if($('voiceSlower'))$('voiceSlower').textContent=w.slow_label||'Slower';
+ if($('voiceSpeedLabel'))$('voiceSpeedLabel').textContent=w.rate_label||'Speaking speed';
+ if($('voiceCommandHint'))$('voiceCommandHint').textContent=w.control_hint||'';
+ if($('voiceSpeed')){$('voiceSpeed').value=String(speechRate);$('voiceSpeed').setAttribute('aria-label',w.rate_label||'Speaking speed');}
+ if($('replay'))$('replay').textContent=w.repeat_label||'Hear again';
+ if($('voicePause'))$('voicePause').textContent=voiceOn?(w.stop_label||'Stop'):(w.resume_label||'Resume voice');
+}
+function repeatReply(){
+ if(busy||voiceTranscribing)return;
+ if(window.saatiGuidanceActive?.()){window.saatiRepeatGuidance?.();return;}
+ const listenAfter=mode==='voice'&&voiceOn;
+ if(mode!=='voice')choose('voice',false,false,true);
+ const h=latest(),lang=selected();voiceOn=true;
+ speak(h?.text||window.saatiTaskCopy?.[lang]?.greeting||greetings[lang]||welcome,h?.language||lang,listenAfter);
+}
+function setSpeechRate(rate,repeat=false){
+ speechRate=[.72,.92,1.1].includes(rate)?rate:.92;
+ window.saatiSetGuidanceRate?.(speechRate/.92);renderVoiceControls();
+ if(repeat)repeatReply();
+}
+function applyVoiceControl(action){
+ if(!ready)return false;
+ if(action==='back'){showStudio();return true;}
+ if(action==='stop'){window.saatiStopGuidance?.();resumeAfterCamera=false;pauseVoice(controlWords().stop);return true;}
+ if(['repeat','slower','faster','normal_speed'].includes(action)){
+  if(action!=='repeat')setSpeechRate(action==='slower'?.72:action==='faster'?1.1:.92);
+  repeatReply();return true;
+ }
+ return false;
+}
 function send(t,extra={}){
- if(listingView && t.trim())goHome('chat');
- if(/^(?:go |take me |go back |back )?(?:to )?(?:the )?home(?: page)?[.!?]?$/i.test(t.trim())){
-  if(voiceOn)pauseVoice();
+ const control=window.saatiVoiceActions?.match(t);
+ if(control&&applyVoiceControl(control))return Promise.resolve(true);
+
+ if(/^(?:(?:go |take me |go back |back )?(?:to )?(?:the )?home(?: page)?|back|go back|वापस|घर वापस|পিছলৈ|వెనక్కి)[.!?।]?$/i.test(t.trim())){
+  showStudio();
   return Promise.resolve(true);
  }
+ if(listingView && t.trim())goHome('chat');
+ const photoAction=window.saatiPhotos?.command(t,extra);if(photoAction)return photoAction;
  if(t.trim())return request('/api/chat',{message:t.trim(),...extra});return Promise.resolve(false)}
-function choose(m,listenNow=false){if(!ready)return;mode=m;$('welcome').hidden=true;$('conversation').hidden=false;$('sidebar').hidden=false;$('voiceInfo').hidden=m!=='voice';$('voiceLanguageLabel').hidden=m!=='voice';$('voiceControls').hidden=m!=='voice';$('modeLabel').textContent=m==='voice'?'Voice conversation':'Chat mode';$('switchMode').textContent=m==='voice'?'Switch to chat':'Switch to voice';if(m==='chat')pauseVoice();render();
+function choose(m,listenNow=false,remember=true,quiet=false){if(!ready)return;if(remember&&!$('welcome').hidden)rememberScreen('conversation',m);mode=m;$('welcome').hidden=true;$('conversation').hidden=false;$('sidebar').hidden=false;$('voiceInfo').hidden=m!=='voice';$('voiceLanguageLabel').hidden=m!=='voice';$('voiceControls').hidden=m!=='voice';$('modeLabel').textContent=m==='voice'?'Voice conversation':'Chat mode';$('switchMode').textContent=m==='voice'?'Switch to chat':'Switch to voice';if(m==='chat')pauseVoice();render();
+ if(quiet){pauseVoice();updateNavigation();return;}
  if(state.stage==='photo'&&!chosen&&!$('camera').srcObject&&(!listenNow||m==='chat'))openCamera();
- else if(m==='voice'){if(listenNow)resume();else replay()}}
+ else if(m==='voice'){if(listenNow)resume();else replay()}updateNavigation();}
 $('chatMode').onclick=()=>{syncLang($('startLanguage').value);choose('chat')};$('voiceMode').onclick=()=>{syncLang($('startLanguage').value);choose('voice')};$('switchMode').onclick=()=>choose(mode==='chat'?'voice':'chat');$('composer').onsubmit=async e=>{e.preventDefault();const t=$('message').value;if(await send(t))$('message').value=''};for(const b of document.querySelectorAll('[data-msg]'))b.onclick=()=>send(b.dataset.msg);$('cancel').onclick=()=>send('cancel');
-$('mic').onclick=$('voicePause').onclick=()=>{
+$('mic').onclick=()=>{
  if(listingView)return goHome('voice');
+ if(recognition?.recorder?.state==='recording')return submitRecording(recognition);
+ if(busy||voiceTranscribing||recognition?.preparing)return;
  if(mode==='chat')return choose('voice',true);
- if(voiceOn){resumeAfterCamera=false;pauseVoice()}else resume();
-};$('replay').onclick=()=>{if(!busy)replay()};$('voiceLanguage').onchange=()=>{syncLang(selected());if(mode==='voice'){pauseVoice('Language changed. Tap the microphone to continue.');}render()};document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='voice')pauseVoice('Voice paused while the page is hidden.')});window.addEventListener('pagehide',()=>pauseVoice());
-window.saatiReady=Promise.all([window.saatiAccess||Promise.resolve(),window.saatiTaskCopyReady||Promise.resolve()]).then(([locale])=>call('/api/state').then(d=>{state=d;syncLang(locale||d.language);ready=true;render();if(listingView)showListingBar()})).catch(()=>{$('status').textContent='Cannot connect';$('error').textContent='Could not connect to Saati.'});
+ resume();
+};
+$('voicePause').onclick=()=>{if(voiceOn){window.saatiStopGuidance?.();resumeAfterCamera=false;pauseVoice()}else resume()};
+$('replay').onclick=repeatReply;
+if($('voiceSlower'))$('voiceSlower').onclick=()=>setSpeechRate(.72,true);
+if($('voiceSpeed'))$('voiceSpeed').onchange=()=>setSpeechRate(Number($('voiceSpeed').value),speaking);
+$('voiceLanguage').onchange=()=>{syncLang(selected());if(mode==='voice'){pauseVoice('Language changed. Tap the microphone to continue.');}render()};document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='voice')pauseVoice('Voice paused while the page is hidden.')});window.addEventListener('pagehide',()=>pauseVoice());
+window.saatiReady=Promise.all([window.saatiAccess||Promise.resolve(),window.saatiTaskCopyReady||Promise.resolve(),window.saatiVoiceActionsReady||Promise.resolve()]).then(([locale])=>call('/api/state').then(d=>{state=d;syncLang(locale||d.language);ready=true;render();if(listingView)showListingBar();else if(window.location?.hash==='#talk')choose(window.history?.state?.mode||'chat',false,false,true);updateNavigation()})).catch(()=>{$('status').textContent='Cannot connect';$('error').textContent='Could not connect to Saati.'});
 
 let listingView=window.location?.pathname.startsWith('/listing')||false;
 function showListingBar(){
@@ -71,17 +190,45 @@ function showListingBar(){
  $('message').placeholder='Ask Saati…';
  $('mic').title='Talk to Saati';
 }
-function goHome(nextMode){
- listingView=false;
- $('listingPage').hidden=true;
- $('home').hidden=true;
- $('message').placeholder='Tell Saati something…';
- window.history.pushState(null,'','/');
- window.scrollTo(0,0);
- choose(nextMode,true);
+function rememberScreen(screen,nextMode=mode,replace=false){
+ const history=window.history;if(!history)return;
+ const method=replace?'replaceState':'pushState';
+ history[method]?.({saatiScreen:screen,mode:nextMode},'',screen==='conversation'?'/#talk':'/#studio');
 }
-$('home').onclick=()=>goHome('chat');
-window.addEventListener('popstate',()=>window.location.reload());
+function updateNavigation(){
+ const back=$('navBack');if(back)back.hidden=!ready||(!listingView&&!$('welcome').hidden);
+ const home=$('home');if(home)home.hidden=!listingView;
+}
+function showStudio(remember=true){
+ if(!ready)return;
+ const changed=listingView||$('welcome').hidden;
+ window.saatiStopGuidance?.();pauseVoice();stopCamera();resumeAfterCamera=false;
+ listingView=false;const listing=$('listingPage');if(listing)listing.hidden=true;
+ $('welcome').hidden=false;$('conversation').hidden=true;$('sidebar').hidden=true;
+ if(remember&&changed)rememberScreen('studio');
+ window.scrollTo?.(0,0);updateNavigation();window.saatiDecorate?.();
+}
+function goHome(nextMode){
+ window.saatiStopGuidance?.();pauseVoice();stopCamera();
+ listingView=false;const listing=$('listingPage');if(listing)listing.hidden=true;
+ $('home').hidden=true;$('message').placeholder='Tell Saati something…';
+ rememberScreen('conversation',nextMode);window.scrollTo?.(0,0);choose(nextMode,true,false);
+}
+function navigateBack(){
+ if(!$('accountGate')?.hidden&&!$('speakerSetup')?.hidden){$('accountContinue')?.onclick?.();return;}
+ if(listingView){window.location.assign(window.location.pathname.startsWith('/listing/')?'/listings':'/#studio');return;}
+ showStudio();
+}
+$('home').onclick=()=>showStudio();
+const backButton=$('navBack');if(backButton)backButton.onclick=navigateBack;
+document.querySelector?.('.brand')?.addEventListener('click',event=>{if(ready){event.preventDefault();showStudio();}});
+window.addEventListener('popstate',()=>{
+ window.saatiStopGuidance?.();pauseVoice();stopCamera();
+ if(window.location.pathname.startsWith('/listing')){window.location.reload();return;}
+ listingView=false;const listing=$('listingPage');if(listing)listing.hidden=true;
+ if(window.location.hash==='#talk')choose(window.history?.state?.mode||'chat',false,false,true);
+ else showStudio(false);
+});
 window.addEventListener('pageshow',e=>{if(e.persisted)window.location.reload()});
 
 let cameraGeneration=0,resumeAfterCamera=false;
@@ -102,7 +249,7 @@ function resetPhoto(){
  $('openCamera').textContent='Open camera';
 }
 async function openCamera(){
- if(state.stage!=='photo'||listingView||document.hidden)return;
+ if(state.stage!=='photo'||state.conversation_mode==='questions'||listingView||document.hidden)return;
  resetPhoto();
  const token=cameraGeneration;
  if(mode==='voice'){resumeAfterCamera=voiceOn||resumeAfterCamera;pauseVoice('Voice paused for the camera.')}

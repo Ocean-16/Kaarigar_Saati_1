@@ -21,3 +21,27 @@ class HindiRecognitionTests(unittest.TestCase):
             self.assertEqual(hindi_transcript('fixture'),'अस्पष्ट आवाज')
         with patch('recognition_service.indic_transcript',return_value=''),patch('recognition_service.whisper_transcript',return_value=''):
             self.assertEqual(hindi_transcript('fixture'),'')
+
+
+class MessageRecognitionTests(unittest.TestCase):
+    def test_ordinary_english_has_no_digit_prompt_or_code_parser(self):
+        from recognition_service import message_transcript
+        from unittest.mock import Mock
+        model=Mock();model.transcribe.return_value={'text':'I want to sell a bamboo basket.'}
+        with patch('recognition_service.whisper_model',return_value=model),patch('recognition_service.hindi_transcript') as code_decoder:
+            self.assertEqual(message_transcript('samples','en'),'I want to sell a bamboo basket.')
+            self.assertNotIn('initial_prompt',model.transcribe.call_args.kwargs)
+            code_decoder.assert_not_called()
+
+    def test_ordinary_hindi_uses_long_text_path_without_four_digit_restriction(self):
+        from recognition_service import message_transcript
+        text='मुझे अपने हाथ से बने सामान के बारे में पूछना है। '*8
+        with patch('recognition_service.indic_transcript',return_value=text) as recognizer,patch('recognition_service.whisper_model') as whisper:
+            self.assertEqual(message_transcript('samples','hi'),text)
+            recognizer.assert_called_once_with('samples',max_chars=4000);whisper.assert_not_called()
+
+    def test_recording_wrapper_selects_message_task(self):
+        from recognition_service import transcribe_message
+        with patch('recognition_service.transcribe',return_value='A normal sentence') as recognizer:
+            self.assertEqual(transcribe_message('recording','hi-IN'),'A normal sentence')
+            recognizer.assert_called_once_with('recording','hi-IN',purpose='message')

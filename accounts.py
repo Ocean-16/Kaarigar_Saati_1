@@ -16,7 +16,7 @@ from webauthn import (generate_registration_options, generate_authentication_opt
                       options_to_json)
 from webauthn.helpers import base64url_to_bytes
 from webauthn.helpers.structs import (AuthenticatorSelectionCriteria, ResidentKeyRequirement,
-                                      UserVerificationRequirement, PublicKeyCredentialDescriptor)
+                                      UserVerificationRequirement, PublicKeyCredentialDescriptor, AuthenticatorAttachment)
 
 LOGIN_SECONDS = 1800
 CEREMONY_SECONDS = 120
@@ -58,7 +58,7 @@ def create_login(db,sid,user_id,now):
     new_session=secrets.token_hex(32)
     db.execute('DELETE FROM logins WHERE session=?',(sid,))
     db.execute('DELETE FROM access_login_grants WHERE session=?',(sid,))
-    db.execute('INSERT INTO logins VALUES(?,?,?)',(new_session,user_id,now+LOGIN_SECONDS))
+    db.execute('INSERT INTO logins(session,account,expires) VALUES(?,?,?)',(new_session,user_id,now+LOGIN_SECONDS))
     db.commit()
     return new_session,user_id
 
@@ -134,6 +134,11 @@ def initialize(db):
           salt BLOB NOT NULL, digest BLOB NOT NULL, failures INTEGER NOT NULL, locked_until REAL NOT NULL);
       CREATE TABLE IF NOT EXISTS pin_ip_limits(bucket TEXT PRIMARY KEY, failures INTEGER NOT NULL, until REAL NOT NULL);
     ''')
+    # Preserve existing voice-code grants when upgrading older local databases.
+    if 'entry_path' not in {row[1] for row in db.execute('PRAGMA table_info(logins)')}:
+        db.execute("ALTER TABLE logins ADD COLUMN entry_path TEXT NOT NULL DEFAULT 'legacy'")
+    if 'method' not in {row[1] for row in db.execute('PRAGMA table_info(access_login_grants)')}:
+        db.execute("ALTER TABLE access_login_grants ADD COLUMN method TEXT NOT NULL DEFAULT 'voice_code'")
 
 
 def account(db, sid, now=None):
@@ -166,6 +171,7 @@ def begin(db, sid, kind, name='', now=None):
             user_id=bytes.fromhex(user_id), user_name='artisan-'+user_id[:12], user_display_name=name,
             challenge=challenge, timeout=120000, exclude_credentials=exclude,
             authenticator_selection=AuthenticatorSelectionCriteria(
+                authenticator_attachment=AuthenticatorAttachment.PLATFORM,
                 resident_key=ResidentKeyRequirement.REQUIRED, require_resident_key=True,
                 user_verification=UserVerificationRequirement.REQUIRED))
     db.execute('INSERT OR REPLACE INTO passkey_ceremonies VALUES(?,?,?,?,?,?)',
@@ -211,6 +217,7 @@ def finish(db,sid,kind,credential,now=None):
                 credential_public_key=key['public_key'],credential_current_sign_count=key['counter'],
                 require_user_verification=True)
             db.execute('UPDATE passkeys SET counter=? WHERE id=?',(verified.new_sign_count,key_id))
+        if kind=='add':return sid,user_id
         return create_login(db,sid,user_id,now)
     except Exception as error:
         db.rollback()

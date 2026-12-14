@@ -1,8 +1,8 @@
 # Karigar Saati V3
 
-## Four-digit PIN accounts and optional speaker research
+## PIN or experimental voice sign-in
 
-The current sign-in screen uses an account number and a four-digit PIN. It does
+The current sign-in screen offers PIN or experimental voice-only access. PIN uses an account number and a four-digit PIN. It does
 not invoke device passkeys or ask to connect a phone. On registration the server
 generates a public eight-digit account number. The browser can remember that
 number for next time; the PIN is cleared from the form after submission and is
@@ -39,15 +39,14 @@ With a profile enrolled, the fresh spoken-code recording also gets a local voice
 comparison. Scores remain experimental: no validated match threshold is configured,
 and no speaker identity approval, clone resistance or acoustic replay protection
 is claimed. The comparison is supplementary and does not independently grant
-account access. A correct PIN plus the interaction code is the current access gate.
+account access. A correct PIN is sufficient for account access. After sign-in, choose **Continue with PIN only** or explicitly opt into the spoken code.
 
 The fresh code expires after two minutes and permits three wrong/unclear completed
 responses. Three failures block code attempts for 15 minutes. Failures are account
 bound across refreshes and sign-ins; successful code completion is specific to each
-login. Permission and network errors do not spend an attempt. Code recordings are transcribed locally on this server. This is not an independently verified liveness check. The backend
-protects chat, photos, history and listing pages. Account records persist across
+login. Permission and network errors do not spend an attempt. Code recordings are transcribed locally on this server. This is not an independently verified liveness check. The backend protects chat, photos, history and listing pages for either a valid PIN-only continuation grant or a completed optional voice-code grant. Account records persist across
 browser sessions after the proper sign-in. Earlier anonymous records are not
-reassigned. Opening the root page again requires sign-in and a fresh code.
+reassigned. Revisiting the root page preserves an unexpired verified session. Explicit sign-out and the existing account/code expiry still require sign-in and a fresh code.
 
 ### Recorded code check
 
@@ -66,8 +65,8 @@ API and is not a second authentication factor. This remains a PIN prototype.
 Generated English, Hindi and Telugu recordings were exercised through real local
 HTTP transcription, matching and protected-state access. Hindi short-digit and
 Assamese recognition still require native-speaker checks; synthetic tests do not
-establish human accuracy, liveness or spoof resistance. The conversation's separate
-Speak mode still uses its original browser speech loop.
+establish human accuracy, liveness or spoof resistance. The conversation microphone also uses MediaRecorder and the authenticated
+backend transcription endpoint; spoken responses still use browser synthesis.
 
 ### Local setup and checks
 
@@ -109,8 +108,9 @@ For this optional feature, install `requirements-speech.txt` and set
 `en`, `hi`, `as`, `te` and the SHA256 `manifest.json` produced by the previous
 voice module's `voice.download_mms` utility. Model files and credentials are not
 committed. These MMS checkpoints have a CC-BY-NC-4.0 license and are intended
-here for the noncommercial prototype. The original Speak conversation still
-uses the repository's existing browser speech loop; migrating that is a separate step.
+here for the noncommercial prototype. Conversation recording now uses the backend transcription endpoint. Spoken
+conversation replies still use browser synthesis; migrating those voices is a
+separate step.
 
 A local student prototype: natural multilingual Lyzr conversation, product onboarding, browser speech, live camera capture, Serper shopping research, explicit price and publication confirmation, SQLite records and local demo listings. No paid plan or additional AI API is required by this code. No live Amazon writes.
 
@@ -161,7 +161,7 @@ machine or server running this application. No conversation depends on a model
 installed on the developer's Mac. This does not migrate the existing separate
 speech/speaker research modules to hosted services.
 
-After account sign-in and the spoken-code check, the home screen offers previous
+After account sign-in and the chosen PIN-only or optional spoken-code continuation, the home screen offers previous
 products/sales, a new product, or other questions. The menu and deterministic
 prompts share `static/task-copy.json` for English, Hindi, Assamese and Telugu.
 
@@ -304,3 +304,312 @@ after three failures. Results are ignored under
 `--language en-IN`. These synthetic fixtures do not establish general accuracy
 for every speaker or all digit combinations. No new model downloads, external
 speech providers, Lyzr calls or search calls were used for this fix.
+
+
+## Conversation microphone repair
+
+The conversation screen now records real audio with `MediaRecorder`, matching
+the supported browser recording formats used by the code check. It does not
+require browser `SpeechRecognition` or a browser-specific recognition language.
+Tap the microphone to record, speak, then tap it again to stop and send. A
+recording also stops and submits once after 15 seconds. Pause, changing language,
+switching to Chat, or hiding the page discards a pending recording/transcript.
+The microphone shows a stop indicator during recording and is disabled while
+transcription is pending; Pause remains available.
+
+`POST /api/transcribe` accepts `recording` (base64 browser audio), `language`,
+`expected_revision` and `expected_stage`. Account sign-in and the spoken-code
+grant are required. The server checks access and conversation revision/stage
+both before and after inference, and does not hold the database lock during
+speech recognition. A successful response contains `text`, `language`,
+`revision` and `stage`. This endpoint neither changes chat/draft state nor calls
+Lyzr. The frontend sends the transcript once through the existing `/api/chat`
+with `voice: true` and the original revision/stage. Existing explicit price and
+publishing-confirmation checks remain in that route.
+
+Ordinary speech uses a separate recognition task with no digit prompt,
+four-digit parser, or expected challenge. The supported recorded languages are
+English, Hindi, Assamese and Telugu. Other text languages remain available;
+recording an unsupported locale displays an explanation. Audio is discarded
+after processing. The backend still uses the already configured speech models;
+no new local conversational model or hosted speech provider was added. Replies
+continue using the existing browser speech synthesis and resume recording after
+speech ends. This change does not migrate reply voice quality or device voices.
+
+Validation:
+- The frontend recorder checks run without any browser recognition API and cover
+  all four languages, single upload/send, automatic response/resume, Pause and
+  late-transcript cancellation, microphone denial, short/unreadable audio,
+  15-second auto-stop and the existing camera/listing flows.
+- HTTP tests exercise account/code gating, ordinary-message processing,
+  unchanged state before `/api/chat`, stale/unsupported requests, logout during
+  inference and silence/model failures. General speech tests verify that the
+  code prompt/parser is not used.
+- `python tests/smoke_conversation_audio.py` runs generated English and Hindi
+  speech through WebM/Opus and MP4/AAC, actual recognizers, `/api/transcribe` and
+  the existing chat route in isolated temporary accounts with providers disabled.
+  The ignored report is `data/diagnostics/conversation-recording-smoke.json`.
+  Synthetic audio does not establish accuracy for all human speakers or dialects.
+
+
+Short ordinary-message recordings may be as short as 0.25 seconds to support
+brief commands; the recorder rejects accidental taps under 0.3 seconds. Voice
+activity detection still runs. This optional decoding bound is used only for
+conversation messages; enrollment and spoken-code duration checks retain their
+existing bounds. Empty transcription calls no conversation agent. A separate
+single live Lyzr check using the generated Hindi transcript correctly entered
+`collect:name` and returned a Hindi product question; no personal recording was
+sent to Lyzr.
+
+### Free product photo preparation
+
+Install the optional server dependencies and verified model once:
+
+```sh
+python -m pip install -r requirements-images.txt
+python image_models.py --download
+```
+
+This uses the IS-Net general-use foreground model from the
+[DIS project](https://github.com/xuebinqin/DIS) with direct ONNX Runtime inference.
+Its input/output contract follows the MIT-licensed
+[rembg](https://github.com/danielgatis/rembg) implementation; attribution is in
+`THIRD_PARTY_NOTICES.md`. The upstream DIS source is Apache 2.0.
+This selects `isnet-general-use` explicitly. The setup checks the upstream checksum and records SHA256;
+photo requests require the verified local file and never download a model.
+Weights are stored under ignored `.models/images` (or `SAATI_IMAGE_MODELS`).
+Editing runs on the app server without an image API key or Lyzr calls. Server
+hosting/compute still has its own costs; no paid service was configured here.
+
+At the existing product-photo step, the artisan can use the camera or choose a
+JPEG, PNG or WebP under 8 MB/20 megapixels. After basic size, blur, exposure and
+foreground checks, a background mask removes the surroundings. Mild
+brightness/sharpening is applied uniformly. The original remains visible next
+to the white-background 2000×2000 main image. The other two exports are a small
+**2D rotation of the same photo** and a **crop of visible detail**. A transparent
+PNG cutout is downloadable as well. No hidden side, texture or geometry is
+generated. These are three presentations, not three real camera angles.
+Border contact in the segmentation mask is only a nonblocking framing-review
+note: shadows and background leakage are not evidence of a missing product part.
+Faint or isolated edge pixels are ignored. Clearly unusable input still requires
+a retake; the artisan reviews the original and edited result before approval. Source
+resolution limits are shown; resampling does not restore missing detail.
+
+The artisan must choose **Use enhanced photos**, **Keep original instead** or
+**Take another photo**. Voice yes/no and the review instructions work in English,
+Hindi, Assamese and Telugu; instructions highlight the relevant option during
+its audio. Automatic checks are fallible: review the silhouette, fine strands,
+colours and cutout before approval. Clearer photos with space around the entire
+product give better results. Listing imagery is not certified by Amazon; seller
+and category requirements still apply.
+
+Backend contract (account + spoken-code access required, full state returned):
+
+- `POST /api/photo/prepare`: base64 `image`, `expected_revision`, `language`.
+  Creates `photo_preview` with an opaque `id`, private `files`, warnings and
+  `new_angle_generated: false`. State remains `photo`; no pricing search runs.
+- `POST /api/photo/approve`: `preview_id`, `selection` (`main` or `original`),
+  `expected_revision`, `language`. Stores `product.photo`, `product.photos` and
+  `product.photo_bundle`; then enters the existing price/confirmation flow.
+  Existing capped Serper research runs only here, not on each image retake.
+  No Lyzr image upload, analysis or narration is performed for these endpoints.
+- `POST /api/photo/reject`: `preview_id`, `expected_revision`, `language`.
+  Deletes the pending bundle and keeps the product details for a new photo.
+- Voice actions also send `voice: true` and `expected_stage: "photo"`.
+- Failed quality checks return 422 with `retake_required: true`; stale state
+  returns 409; missing/busy image backend returns 503. Pending work is checked
+  again after inference, outside the database lock. Stale bundles are removed.
+- `/photo/<opaque filename>` enforces account ownership for draft previews,
+  approved galleries and saved demo listings, including PNG downloads.
+- Existing `POST /api/photo` is retained for integrations that send an unedited
+  photo; the updated web UI uses the reviewable preparation endpoints instead.
+
+The normal price review and whole-listing confirmation remain required after
+photo approval. Saved demo listings include the approved gallery. This does not
+publish to Amazon or change marketplace authorization.
+
+Verification: `python -m unittest discover -s tests`, `node tests/test_photos_ui.js`
+and `node tests/test_photo_guidance_ui.js`. Image tests exercise real file edits,
+white backgrounds, alpha exports, metadata removal and failed-photo cleanup;
+HTTP tests cover four-language reviews, approval-only research, stale work,
+private downloads, keeping the original and retakes. Frontend checks use the
+actual event handlers and spoken-highlight callbacks, without provider credits.
+
+`python tests/smoke_product_images.py` additionally runs the actual verified model
+through HTTP in a disposable account, approves the images, publishes a local demo
+and checks its saved gallery, with all external provider keys disabled. The
+default input is a synthetic software-test fixture; `--photo /path/to/photo.jpg`
+tests a real photo. Outputs and measured latency go to ignored
+`data/diagnostics/product-images-http/`. This smoke test does not establish
+foreground accuracy across every product type.
+
+### Direct sign-in flow and automatic code submission
+
+PIN signup/sign-in now grants access directly. The sign-in screen separately offers **Voice sign-in · experimental**, which checks a fresh spoken code and an enrolled speaker profile. Voice
+enrollment/comparison opens only through **My voice
+profile**; enrollment still requires explicit consent. An already signed-in
+session automatically restores on `/listings` and `/listing/<id>`, without a
+second PIN click or profile-setup screen. These protected pages render with both
+sign-in gates hidden after the backend has validated the account and code grant,
+so the PIN form does not flash during page initialization. Revisiting `/` preserves a valid session so Back and Home do not unexpectedly sign the artisan out. Sign-out, expiration, the account/code
+gates, three-attempt counting and lockout checks remain enforced by the backend.
+
+After tapping **Repeat the code**, `speech-end.js` monitors microphone energy
+locally with Web Audio. After detected speech followed by about 1.5 seconds of
+quiet, it submits the existing recording once through the existing recognition
+and four-digit verification route. It does not interpret the code, compare it
+against the expected digits, or grant access. Initial silence does not trigger
+submission; a short pause between digits keeps recording. **Stop and check** and
+the existing ten-second recording deadline remain fallbacks when Web Audio is
+unavailable or background noise prevents reliable pause detection. Finishing,
+cancelling, changing language or hiding the page closes the analyser/context.
+
+Frontend tests exercise automatic completion/success on all three trials and
+three-failure lockout in English, Hindi, Assamese and Telugu, alongside the
+manual stop, permission/error recovery and idempotent retry paths. Account tests
+verify direct PIN-to-code progression, restored listing sessions and deliberate
+profile opening. HTTP tests verify that listing navigation preserves the
+existing access grant while unverified users remain blocked.
+
+`node tests/smoke_speech_end.js` also checks real generated English/Hindi digit
+waveforms at normal and reduced volume, once the corresponding local fixtures
+exist under ignored `data/diagnostics/code-pause/`. The measured pause was 1500 ms
+after speech in these fixtures. Generated audio and simulated microphone events
+do not establish performance for every human speaker or noisy environment.
+
+### Product names, zero-credit intake and product-detail pages
+
+Selling intent is kept separate from the product name. Repeated generic requests
+such as `मुझे नया सामान बेचना है` or `mujhe naya samman bechna hai` prompt for the
+actual product name, rather than becoming that name. Common wrappers (`it is a
+phone`, `यह एक बोतल है`) are removed. Truncated material answers ending in “and
+some” / “और कुछ” prompt for clarification. Common Hindi/English spoken amounts and
+quantities are parsed without Lyzr. Unknown/negated/ranged amounts are not guessed.
+Literal Hindi `हा` is accepted as yes; compound or unclear approval still cannot
+publish. Unclear short confirmations repeat the review without a paid AI call.
+
+The Lyzr limit remains 20 attempts per UTC day by default, shared across accounts.
+“AI request allowance” is this application guard, not a payment demand or a
+provider credit-balance reading. No limit was raised, usage reset, or paid top-up
+enabled. Complex messages still use Lyzr when available; ambiguous intake at the
+cap asks the current question again instead of saving arbitrary sentences.
+
+Install optional photo captions with:
+
+```sh
+python -m pip install -r requirements-caption.txt
+python caption_models.py --download
+```
+
+BLIP base is downloaded explicitly from the official Salesforce repository at a
+pinned revision with safetensors weights, checksum verification and local-only
+inference. This is an image-caption model on the app server, not a replacement
+conversation model. It needs server memory/compute but no inference API key or
+Lyzr credits. Image edits continue working if caption setup is missing or busy;
+Saathi requests a description rather than pretending it recognized the photo.
+
+`/api/photo/prepare` includes `photo_preview.visual_description` with a suggested
+English caption and `needs_review: true`. It describes the actual main photo,
+not the camera view labels. Capacity, grades and performance/material claims
+are not inferred. Captions can still be mistaken. Before photo approval the
+artisan can edit the product name and description. `/api/photo/approve` accepts
+`details: {name, description}`; generic selling requests and gallery labels are
+rejected, and the current revision stays unchanged on invalid input. Accepted
+text enters the draft and the existing complete-details confirmation. Photo
+approval still cannot set a selling price or publish a listing.
+
+Saved listings now use a responsive marketplace layout: selectable photo
+thumbnails, main image, product title, price, actual recorded quantity, product
+specifications and a separate description/story. View labels belong only to the
+gallery. There are no invented ratings, shipping offers, stock/sales claims or
+checkout controls. The Ask Saathi button returns to the existing conversation.
+Catalog cards and listing controls support English, Hindi, Assamese and Telugu.
+
+### Craft-journal interface
+
+The login now pairs a paper-style PIN panel with an illustrative Indian-handicraft
+collage ribbon. The studio menu, conversation, product sidebar, catalog and
+listing detail pages share an ivory/indigo/ochre theme. The collage is decorative
+and is never used as a real artisan/product listing image. Its source prompt and
+built-in image-generation provenance are in `static/assets/craft-artwork.md`.
+DM Sans and Fraunces are self-hosted with their Open Font Licenses alongside them.
+
+`design.css` provides the responsive theme; `craft-ui.js` translates presentation
+copy for English, Hindi, Assamese and Telugu. It does not replace authentication
+or conversation handlers, touch credential values, or call an AI service. Spoken
+instructions still follow the existing purpose-built guidance scripts instead of
+reading the decorative page copy. Indian-script headings receive extra line
+height, controls retain focus indicators, and entrance effects respect reduced
+motion. Decorative artwork and local fonts are browser-cached; account responses
+and private product photos retain `no-store`.
+
+Visual checks cover login and studio layouts at phone and desktop sizes, including
+English/Hindi text wrapping. Existing tests cover the actual account, code,
+recording, task, photo-review and gallery handlers. `node tests/test_craft_ui.js`
+checks four-language presentation changes without mutating PINs or account
+handlers; HTTP tests verify that public design assets do not open private routes.
+
+
+### Distinct craft scenes and navigation
+
+The login collage is reserved for sign-in. The studio uses a pottery-workshop photograph; selling, tracking products and voice help each have their own illustrative photo. A separate photo-taking guide appears during product capture and hides when actual photo review begins. Artwork is decorative and is never treated as product evidence or spoken aloud by guidance. Prompts and generated-asset provenance are in `static/assets/feature-artwork.md`.
+
+The header Back button returns from a conversation to the studio without clearing the draft or unfinished message. Product details return to the catalog; the catalog returns to the studio. Browser history restores studio/conversation views without automatically opening a microphone or camera. Back cancels active recording and pending transcription; a late conversation response cannot restart hidden media or navigate away. Rendering `/` no longer logs out a valid session; explicit sign-out and expiry checks remain.
+
+Subtle entry transitions and a slow workshop-photo movement use CSS. The header pause control stops decorative motion; system reduced-motion settings and a hidden page also stop it. Images load from this app, with lazy loading for the studio cards and daily caching; they do not call Lyzr or an image service at runtime.
+
+
+### Questions, paused drafts and conversation motion
+
+**Ask another question** pauses product entry without deleting the draft. Arbitrary questions and follow-ups use one Lyzr request in a separate question session with recent conversation context. Question replies are read-only: model-proposed field values, approval, selling prices and actions are ignored. Questions during product intake also leave product fields untouched. Common help requests and uncertainty are recognized in English, Hindi, Assamese and Telugu without credits. **Continue my product** restores the saved step; a paused review must be read again before voice approval. Exact local actions (records, material search, selling and cancellation) retain their existing backend checks.
+
+An exhausted AI allowance returns a clear localized availability message. It does not silently repeat the next product question or save a question as a name. The configured daily Lyzr attempt cap remains enforced; no local conversation model, extra automatic retry, or new paid service is introduced.
+
+New bubbles animate once. The thinking dots and header thread appear only during a real request. Listening, transcription and speaking effects follow the existing recorder/speech lifecycle and stop on pause. Decorative motion honors the header pause control, system reduced-motion settings and hidden-page handling.
+
+
+### Saathi Market — Amazon-style demo storefront
+
+Open `/marketplace` for the standalone shopping catalogue with Saathi’s woven mark and plum, sage and ivory palette, search bar, departments, source filters, price sorting and product pages. Six fictional sample products and generated catalogue photographs are available without signing in. Each is explicitly labelled as a sample with a fictional demonstration price. The site identifies itself as a demo and does not create Amazon orders, payments, ratings, inventory reservations or sales.
+
+After signing in and choosing PIN-only access or completing the optional spoken code, the same catalogue also reads the current account's confirmed `demo_listed` records directly from the existing listings database. There is no second publishing step or duplicate data store. Search matches product-name words, full listing IDs (including formatted uppercase UUIDs) and sample names in English, Hindi, Assamese and Telugu. Filters can restrict the catalogue to **Your listings**, samples or a category. Unpublished drafts are excluded. Other accounts and signed-out visitors cannot view an owner's listings or private product photos.
+
+Published records retain their existing `/listing/<id>` URL and additionally include `marketplace_url`. Both the existing listing page and the studio link to the storefront. Product pages display the full listing ID, a copy-ID control and the approved gallery. All search/rendering is local application code and uses no AI or search-service credits. Interface strings support English, Hindi, Assamese and Telugu. Generated image prompts, mode and saved paths are in `static/assets/marketplace-artwork.md`.
+
+
+Run `.venv/bin/python tests/smoke_marketplace_publish.py` for a real photo-model + HTTP publication test. It uses a disposable PIN account and database with external API keys disabled, confirms the product is absent before final approval, publishes it through the chat endpoint, then checks name/ID search, the approved gallery and signed-out isolation. The authentication portion uses the text challenge endpoint; it does not test microphone recognition. Results are saved to ignored `data/diagnostics/marketplace-publish/report.md` and `report.json`. The test account is removed afterward.
+
+
+### Natural voice navigation and playback controls
+
+The shared `static/voice-actions.json` pack provides whole-utterance aliases for replay, slow/fast/normal speech, pause, Back/Home, saved listings, recorded revenue and the demo marketplace. English, Hindi, Assamese and Telugu have explicit aliases, with a few Hinglish variants. Browser playback commands are handled before `/api/chat`, so they do not use Lyzr. Recorded commands still require the existing STT upload. The same aliases are recognized on the server so a direct API request cannot save a control phrase as a product field. General questions still use Lyzr. These rules do not claim universal accent or mixed-language understanding.
+
+**Slower**, **Repeat**, **Stop** and a speed selector are available in voice mode. Speed affects conversation speech and guided audio. Replay uses the existing reply exactly and does not ask AI to rewrite it. To interrupt a spoken reply, tap the microphone first, then say the command; this is not always-listening barge-in. Stop cancels pending microphone restart and speech; Back retains the saved draft. Text commands use the same actions.
+
+Explicit price corrections such as “change the price to four hundred” are parsed locally only for a fully collected draft with a photo. A valid edit returns to a fresh price review, invalidating the previous approval. It does not publish or edit an already published listing. Ambiguous/negative amounts and compound edit-plus-publish requests leave the price unchanged. Date-specific earnings requests explain that dated sales records are unavailable rather than presenting lifetime revenue as monthly profit.
+
+Playback controls do not grant account access. PIN-only continuation is now available separately, as described below.
+
+
+### PIN-only access and optional spoken code
+
+After a successful PIN sign-in or signup, the app opens directly. The separate **Voice sign-in · experimental** path checks a fresh spoken code against the account's enrolled voice without asking for PIN or a device credential. Older signed-in sessions may still see **Continue with PIN only** until their next sign-in. The choice screen does not generate a challenge, request microphone permission, synthesize code audio or compare a voice profile. Copy is available in English, Hindi, Assamese and Telugu. Speaking is not necessary to enter the app or publish through buttons and text.
+
+`POST /api/access/continue` only grants access to the currently authenticated account/session and cannot extend the login expiration. A `method` column on `access_login_grants` distinguishes `pin_only` from `voice_code`; old database grants migrate with the latter meaning. The schema migration preserves accounts, PIN hashes and saved listings. Sign-out removes the grant. Invalid PINs, PIN lockout, expired sessions, account isolation and origin checks remain enforced. Optional voice lockout blocks further voice attempts but does not block a correctly authenticated PIN-only session. PIN continuation neither clears voice failures nor claims that speech/identity was verified.
+
+Choosing PIN-only during recording cancels the recorder, pending speech and transcription handlers before continuing. Optional recording still has three attempts, network retry protection and its original checks. The greeting is neutral so a PIN-only user is never told that their spoken code matched.
+
+
+### PIN OR experimental voice-only sign-in
+
+The current interface has two alternatives: **PIN sign-in** opens the account directly; **Voice sign-in · experimental** uses an account number, a fresh four-digit spoken challenge and the enrolled speaker profile. There are no passkey/phone/QR prompts or browser credential calls in the interface. Legacy WebAuthn backend helpers remain for compatibility and regression tests; the app does not invoke them.
+
+Voice setup is done once from a valid PIN session: **My voice profile**, explicit experimental sign-in consent, and three different voice samples. The encrypted profile expires after at most thirty days. Older research-only profiles are not silently repurposed; they need enrollment with the new `voice-signin-prototype-v1` notice. A later voice-only sign-in does not submit the PIN or obtain a device credential. The account number identifies the claimed account, not a secret.
+
+`POST /api/voice-login/start` issues a short-lived, browser-bound random code without disclosing whether a voice profile exists. `POST /api/voice-login/verify` accepts audio, never a trusted client transcript/score. The server transcribes independently, checks the exact code and compares the recorded voice to the active, consented profile. The prototype cosine threshold is `VOICE_SIGNIN_THRESHOLD=0.75`; it is explicitly uncalibrated. **This is an experimental prototype authentication option, not production biometric security: imitation, synthetic speech or modified replay may pass.** Exact recording-file reuse is blocked; this is not general acoustic replay detection.
+
+No account session is issued until both checks pass. Success rotates the session cookie and creates a short-lived `voice_experimental` grant. Voice trials are capped at three per claimed account with a separate IP cap; refreshing or starting a new challenge does not reset failures. Permission/model errors do not spend a trial. PIN recovery remains independent. Expired/revoked profiles invalidate voice access, and replacing a profile deletes older voice grants. Voice sessions cannot label themselves as PIN verified, change sign-in credentials, or replace their voice enrollment without a PIN sign-in. The public code-only path cannot renew an experimental voice session.
+
+The UI has clear experimental consent and warnings in English, Hindi, Assamese and Telugu. Switching to PIN, hiding the page or withdrawing consent cancels audio and pending recording handlers. Recordings are processed on the app server and discarded; no Lyzr credits are used for this path.
+
+HTTP tests exercise these rules with fixture recognizer output and speaker scores. They test control flow and access boundaries, not real-world speaker accuracy, false acceptance rates or spoof resistance. Real enrollment/verification must still be evaluated with consenting speakers.

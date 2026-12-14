@@ -2,7 +2,7 @@ import unittest, subprocess, tempfile, os, socket, time, base64, io, sys, secret
 from pathlib import Path
 import requests
 from PIL import Image, ImageDraw
-from passkey_fixture import register_client,login_client
+from passkey_fixture import register_client,login_client,TestAuthenticator
 
 class HTTPFlow(unittest.TestCase):
     @classmethod
@@ -38,9 +38,8 @@ class HTTPFlow(unittest.TestCase):
             registered=owner.post(self.base+'/api/account/pin',json={'kind':'register','name':'PIN test','pin':'0472','confirmation':'0472'})
             self.assertEqual(registered.status_code,200,registered.text)
             number=registered.json()['account_number'];self.assertEqual(len(number),8)
-            self.assertEqual(owner.get(self.base+'/api/state').status_code,403)
-            code=owner.post(self.base+'/api/access/start',json={}).json()
-            owner.post(self.base+'/api/access/verify',json={'challenge_id':code['challenge_id'],'transcript':code['code'],'request_id':secrets.token_hex(16)})
+            self.assertEqual(owner.get(self.base+'/api/state').status_code,200)
+            self.assertEqual(owner.get(self.base+'/api/account').json()['entry_path'],'pin')
             owner.post(self.base+'/api/chat',json={'message':'sell a product'})
             owner.post(self.base+'/api/chat',json={'message':'PIN owner basket'})
             saved=owner.get(self.base+'/api/state').json()['product']
@@ -49,9 +48,7 @@ class HTTPFlow(unittest.TestCase):
         with requests.Session() as returning:
             result=returning.post(self.base+'/api/account/pin',json={'kind':'login','number':number,'pin':'0472'})
             self.assertEqual(result.status_code,200,result.text)
-            self.assertEqual(returning.get(self.base+'/api/state').status_code,403)
-            code=returning.post(self.base+'/api/access/start',json={}).json()
-            returning.post(self.base+'/api/access/verify',json={'challenge_id':code['challenge_id'],'transcript':code['code'],'request_id':secrets.token_hex(16)})
+            self.assertEqual(returning.get(self.base+'/api/state').status_code,200)
             self.assertEqual(returning.get(self.base+'/api/state').json()['product'],saved)
 
     def test_pin_lockout_survives_new_cookie_and_pin_never_returned(self):
@@ -110,12 +107,26 @@ class HTTPFlow(unittest.TestCase):
             self.assertEqual(client.post(self.base+'/api/chat',json={'message':'hello'}).status_code,403)
             self.assertNotIn('code',current)
 
-    def test_new_visit_revokes_access_and_requires_new_code(self):
+    def test_public_design_assets_do_not_expose_private_product_routes(self):
+        with requests.Session() as client:
+            for path,kind in [('/design.css','text/css'),('/craft-ui.js','application/javascript'),('/craft-scenes.js','application/javascript'),('/assets/studio-potter.jpg','image/jpeg'),('/assets/feature-sell.jpg','image/jpeg'),('/assets/feature-track.jpg','image/jpeg'),('/assets/feature-ask.jpg','image/jpeg'),('/assets/craft-ribbon.png','image/png'),('/assets/fonts/dm-sans.woff2','font/woff2'),('/assets/fonts/fraunces.woff2','font/woff2')]:
+                response=client.get(self.base+path)
+                self.assertEqual(response.status_code,200,path)
+                self.assertIn(kind,response.headers['Content-Type'])
+                if path.startswith('/assets/'):
+                    self.assertEqual(response.headers['Cache-Control'],'private, max-age=86400')
+            self.assertEqual(client.get(self.base+'/api/state').status_code,401)
+            self.assertEqual(client.get(self.base+'/photo/'+'a'*32+'.jpg').status_code,401)
+            self.assertNotEqual(client.get(self.base+'/assets/fonts/.env').status_code,200)
+
+    def test_page_navigation_preserves_access_but_signout_requires_new_code(self):
         with self.verified_client() as client:
             self.assertEqual(client.get(self.base+'/api/state').status_code,200)
             client.get(self.base+'/')
+            self.assertEqual(client.get(self.base+'/api/state').status_code,200)
+            self.assertTrue(client.post(self.base+'/api/access/start',json={}).json()['verified'])
+            client.post(self.base+'/api/account/logout',json={})
             self.assertEqual(client.get(self.base+'/api/state').status_code,401)
-            self.assertEqual(client.post(self.base+'/api/access/start',json={}).status_code,401)
             login_client(client,self.base,client.authenticator)
             self.assertIn('code',client.post(self.base+'/api/access/start',json={}).json())
 
@@ -167,7 +178,13 @@ class HTTPFlow(unittest.TestCase):
             self.assertIn('no saved listings',page)
             self.assertIn('id="mic"',page)
             self.assertIn('id="message"',page)
-            self.assertNotIn('type="file"',page)
+            self.assertIn('id="photoUpload" type="file" accept="image/jpeg,image/png,image/webp"',page)
+            self.assertIn('<section id="accountGate" hidden',page)
+            self.assertIn('<section id="accessGate" hidden',page)
+            self.assertNotIn('<body class="account-pending access-pending">',page)
+            self.assertEqual(client.get(self.base+'/api/state').status_code,200,'listing navigation preserves the current access grant')
+            self.assertTrue(client.post(self.base+'/api/access/start',json={}).json()['verified'])
+            self.assertEqual(client.get(self.base+'/speech-end.js').status_code,200)
             self.assertIsNone(client.post(self.base+'/api/chat',json={'message':'Basket'}).json()['navigate'])
     def test_post_auth_tasks_stats_materials_and_draft_preservation(self):
         with self.verified_client() as owner, self.verified_client() as other:
@@ -193,6 +210,186 @@ class HTTPFlow(unittest.TestCase):
             self.assertTrue(owner.get(self.base+'/task-copy.json').ok)
             self.assertTrue(owner.get(self.base+'/tasks.js').ok)
 
+    def test_questions_pause_product_entry_and_preserve_draft(self):
+        with self.verified_client() as client:
+            def send(text,locale='hi-IN'):
+                result=client.post(self.base+'/api/chat',json={'message':text,'language':locale},timeout=10)
+                self.assertEqual(result.status_code,200,result.text)
+                return result.json()
+            send('sell a new product');send('other questions')
+            for question in ['आप मेली क्या कर सकते हैं','मुझे नहीं बता','What is block printing?','Tell me a joke']:
+                result=send(question)
+                self.assertEqual(result['product'],{})
+                self.assertEqual(result['stage'],'collect:name')
+                self.assertEqual(result['conversation_mode'],'questions')
+                self.assertEqual(result['speech_language'],'hi-IN')
+                self.assertNotIn('आपके सामान का नाम',result['reply'])
+            send('continue my product');result=send('Blue basket')
+            self.assertEqual(result['product']['name'],'Blue basket')
+            self.assertEqual(result['stage'],'collect:material')
+            self.assertEqual(result['conversation_mode'],'product')
+            self.assertEqual(client.get(self.base+'/api/history').json()['listings'],[])
+
+    def test_public_demo_market_samples_search_filters_and_language(self):
+        with requests.Session() as client:
+            page=client.get(self.base+'/marketplace');self.assertEqual(page.status_code,200)
+            self.assertIn('DEMO-VASE-001',page.text);self.assertIn('Not Amazon',page.text)
+            self.assertEqual(page.headers['Cache-Control'],'no-store')
+            for query in ['Jaipur Blue','DEMO-VASE-001']:
+                result=client.get(self.base+'/marketplace',params={'q':query})
+                self.assertEqual(result.status_code,200);self.assertIn('DEMO-VASE-001',result.text);self.assertNotIn('DEMO-BOX-006',result.text)
+            empty=client.get(self.base+'/marketplace',params={'q':'unfindable xyz'});self.assertIn('No products found',empty.text)
+            product=client.get(self.base+'/marketplace/product/DEMO-VASE-001');self.assertEqual(product.status_code,200);self.assertIn('Fictional catalogue item',product.text)
+            for locale in ['en-IN','hi-IN','as-IN','te-IN']:
+                self.assertEqual(client.get(self.base+'/marketplace',params={'lang':locale}).status_code,200)
+            for asset in ['/marketplace.css','/marketplace.js','/assets/sample-vase.jpg']:
+                self.assertEqual(client.get(self.base+asset).status_code,200)
+            self.assertEqual(client.get(self.base+'/marketplace/product/'+'a'*32).status_code,404)
+            many='&'.join('q=x' for _ in range(21));self.assertEqual(client.get(self.base+'/marketplace?'+many).status_code,400)
+
+    def test_natural_controls_keep_draft_and_price_edit_requires_confirmation(self):
+        with self.verified_client() as client:
+            def send(text):
+                result=client.post(self.base+'/api/chat',json={'message':text,'language':'en-IN'},timeout=10)
+                self.assertEqual(result.status_code,200,result.text);return result.json()
+            for text in ['sell a new product','Natural controls basket','Bamboo','skip','200','2','Basket']:
+                state=send(text)
+            before=state['product'].copy()
+            state=send('Could you please repeat that?');self.assertEqual(state['product'],before);self.assertEqual(state['stage'],'photo')
+            state=send('Tell me my earnings');self.assertEqual(state['product'],before);self.assertIn('Recorded revenue',state['reply'])
+            state=send('Open the marketplace');self.assertTrue(state['navigate'].startswith('/marketplace'));self.assertEqual(state['product'],before)
+            image=Image.new('RGB',(600,600),'white');draw=ImageDraw.Draw(image)
+            for y in range(0,600,20):draw.line((0,y,600,y),fill='black',width=5)
+            raw=io.BytesIO();image.save(raw,'PNG')
+            result=client.post(self.base+'/api/photo',json={'image':base64.b64encode(raw.getvalue()).decode()},timeout=10)
+            self.assertEqual(result.status_code,200);self.assertEqual(result.json()['stage'],'price')
+            send('500');send('yes')
+            state=send('Could you change the price to four hundred?')
+            self.assertEqual(state['stage'],'price_confirm');self.assertEqual(state['product']['price'],400)
+            self.assertIn('400',state['reply']);self.assertEqual(client.get(self.base+'/api/history').json()['listings'],[])
+            state=send('change price to 300 or 600');self.assertEqual(state['product']['price'],400)
+            state=send('yes');self.assertEqual(state['stage'],'final_confirm')
+            self.assertEqual(client.get(self.base+'/api/history').json()['listings'],[])
+            self.assertEqual(client.get(self.base+'/voice-actions.js').status_code,200)
+            self.assertEqual(client.get(self.base+'/voice-actions.json').status_code,200)
+
+    def test_pin_only_continuation_without_code_or_voice_profile(self):
+        with requests.Session() as client:
+            signed=client.post(self.base+'/api/account/pin',json={'kind':'register','pin':'0472','confirmation':'0472'})
+            self.assertEqual(signed.status_code,200);number=signed.json()['account_number']
+            self.assertEqual(client.get(self.base+'/api/state').status_code,200)
+            with sqlite3.connect(Path(self.tmp.name)/'saati.db') as db:
+                before=db.execute('SELECT count(*) FROM access_attempts').fetchone()[0]
+            result=client.post(self.base+'/api/access/continue',json={})
+            self.assertEqual(result.status_code,200,result.text);self.assertTrue(result.json()['verified'])
+            self.assertEqual(result.json()['access_method'],'pin_only')
+            self.assertFalse(client.get(self.base+'/api/account').json()['voice_enrolled'])
+            self.assertEqual(client.get(self.base+'/api/state').status_code,200)
+            self.assertEqual(client.get(self.base+'/listings').status_code,200)
+            self.assertEqual(client.post(self.base+'/api/chat',json={'message':'sell a new product'}).json()['stage'],'collect:name')
+            for text in ['PIN only basket','Bamboo','skip','100','1','Basket']:
+                state=client.post(self.base+'/api/chat',json={'message':text}).json()
+            self.assertEqual(state['stage'],'photo')
+            image=Image.new('RGB',(600,600),'white');draw=ImageDraw.Draw(image)
+            for y in range(0,600,20):draw.line((0,y,600,y),fill='black',width=5)
+            raw=io.BytesIO();image.save(raw,'PNG')
+            result=client.post(self.base+'/api/photo',json={'image':base64.b64encode(raw.getvalue()).decode()},timeout=10)
+            self.assertEqual(result.status_code,200)
+            for text in ['200','yes','yes']:
+                state=client.post(self.base+'/api/chat',json={'message':text}).json()
+            self.assertEqual(state['stage'],'chat')
+            published=client.get(self.base+'/api/history').json()['listings']
+            self.assertEqual(len(published),1)
+            store=client.get(self.base+'/marketplace',params={'q':published[0]['id']})
+            self.assertIn('PIN only basket',store.text)
+
+            with sqlite3.connect(Path(self.tmp.name)/'saati.db') as db:
+                self.assertEqual(db.execute('SELECT count(*) FROM access_attempts').fetchone()[0],before)
+            session=client.cookies.get('saati')
+            with sqlite3.connect(Path(self.tmp.name)/'saati.db') as db:
+                grant=db.execute('SELECT expires FROM access_login_grants WHERE session=?',(session,)).fetchone()[0]
+                login=db.execute('SELECT expires FROM logins WHERE session=?',(session,)).fetchone()[0]
+                self.assertEqual(grant,login,'PIN continuation must not extend login expiry')
+            client.post(self.base+'/api/account/logout',json={})
+            self.assertEqual(client.get(self.base+'/api/state').status_code,401)
+            self.assertEqual(client.post(self.base+'/api/access/continue',json={}).status_code,401)
+            with requests.Session() as returning:
+                self.assertEqual(returning.post(self.base+'/api/account/pin',json={'kind':'login','number':number,'pin':'0472'}).status_code,200)
+                self.assertTrue(returning.get(self.base+'/api/access').json()['verified'])
+                self.assertEqual(returning.post(self.base+'/api/access/continue',json={}).status_code,200)
+
+    def test_pin_only_requires_authenticated_session_and_respects_pin_lockout(self):
+        with requests.Session() as client:
+            for _ in range(2):self.assertEqual(client.post(self.base+'/api/access/continue',json={}).status_code,401)
+            signup=client.post(self.base+'/api/account/pin',json={'kind':'register','pin':'0472','confirmation':'0472'}).json()
+            number=signup['account_number'];client.post(self.base+'/api/account/logout',json={})
+            for trial in range(3):
+                response=client.post(self.base+'/api/account/pin',json={'kind':'login','number':number,'pin':'9999'})
+                self.assertEqual(response.status_code,429 if trial==2 else 401)
+                self.assertEqual(client.post(self.base+'/api/access/continue',json={}).status_code,401)
+            self.assertEqual(client.post(self.base+'/api/account/pin',json={'kind':'login','number':number,'pin':'0472'}).status_code,429)
+
+    def test_optional_code_lockout_does_not_block_pin_only(self):
+        with self.passkey_client() as client:
+            challenge=client.post(self.base+'/api/access/start',json={}).json()
+            wrong='0000' if challenge['code']!='0000' else '1111'
+            for _ in range(3):
+                result=client.post(self.base+'/api/access/verify',json={'challenge_id':challenge['challenge_id'],'transcript':wrong,'request_id':secrets.token_hex(16)}).json()
+            self.assertTrue(result['locked']);self.assertEqual(client.get(self.base+'/api/state').status_code,403)
+            continued=client.post(self.base+'/api/access/continue',json={}).json()
+            self.assertTrue(continued['verified']);self.assertEqual(continued['access_method'],'pin_only')
+            self.assertEqual(client.get(self.base+'/api/state').status_code,200)
+            self.assertEqual(client.get(self.base+'/api/access').json()['attempts_remaining'],0,'optional voice attempt counter is retained')
+
+    def test_pin_only_expiry_and_cross_site_requests_cannot_grant_access(self):
+        with self.passkey_client() as client:
+            denied=client.post(self.base+'/api/access/continue',json={},headers={'Origin':'https://example.invalid','Sec-Fetch-Site':'cross-site'})
+            self.assertEqual(denied.status_code,403)
+            self.assertFalse(client.get(self.base+'/api/access').json()['verified'])
+            self.assertTrue(client.post(self.base+'/api/access/continue',json={}).json()['verified'])
+            with sqlite3.connect(Path(self.tmp.name)/'saati.db') as db:
+                db.execute('UPDATE logins SET expires=0 WHERE session=?',(client.cookies.get('saati'),))
+            self.assertEqual(client.get(self.base+'/api/state').status_code,401)
+            self.assertEqual(client.post(self.base+'/api/access/continue',json={}).status_code,401)
+
+    def test_pin_and_device_voice_are_independent_paths_to_same_account(self):
+        with requests.Session() as client:
+            signup=client.post(self.base+'/api/account/pin',json={'kind':'register','pin':'0472','confirmation':'0472'}).json()
+            number=signup['account_number'];session=client.cookies.get('saati')
+            self.assertEqual(client.get(self.base+'/api/state').status_code,200)
+            client.post(self.base+'/api/chat',json={'message':'sell a new product'})
+            original=client.post(self.base+'/api/chat',json={'message':'Linked basket'}).json()['product']
+            options=client.post(self.base+'/api/account/options',json={'kind':'add'}).json()
+            self.assertEqual(options['authenticatorSelection']['authenticatorAttachment'],'platform')
+            device=TestAuthenticator()
+            added=client.post(self.base+'/api/account/finish',json={'kind':'add','credential':device.register(options,self.base)})
+            self.assertEqual(added.status_code,200,added.text)
+            self.assertEqual(client.cookies.get('saati'),session,'passkey setup must preserve the current account session')
+            self.assertFalse(added.json()['voice_signin_enabled'])
+            self.assertEqual(client.get(self.base+'/api/state').json()['product'],original)
+            client.post(self.base+'/api/account/logout',json={})
+            # No application PIN is submitted on this sign-in path.
+            options=client.post(self.base+'/api/account/options',json={'kind':'login'}).json()
+            result=client.post(self.base+'/api/account/finish',json={'kind':'login','entry_path':'voice_device','credential':device.authenticate(options,self.base)})
+            self.assertEqual(result.status_code,200,result.text);self.assertEqual(result.json()['account_number'],number)
+            self.assertEqual(result.json()['entry_path'],'voice_device')
+            self.assertEqual(client.get(self.base+'/api/state').status_code,403,'device voice path waits for spoken-code completion')
+            challenge=client.post(self.base+'/api/access/start',json={}).json()
+            done=client.post(self.base+'/api/access/verify',json={'challenge_id':challenge['challenge_id'],'transcript':challenge['code'],'request_id':secrets.token_hex(16)})
+            self.assertTrue(done.json()['verified']);self.assertEqual(client.get(self.base+'/api/state').json()['product'],original)
+            client.post(self.base+'/api/account/logout',json={})
+            # PIN sign-in to the same account remains an independent alternative.
+            result=client.post(self.base+'/api/account/pin',json={'kind':'login','number':number,'pin':'0472'})
+            self.assertEqual(result.status_code,200);self.assertEqual(client.get(self.base+'/api/state').json()['product'],original)
+
+    def test_voice_device_label_or_bad_passkey_cannot_authenticate(self):
+        with requests.Session() as client:
+            result=client.post(self.base+'/api/account/finish',json={'kind':'login','entry_path':'voice_device','credential':{}})
+            self.assertEqual(result.status_code,400)
+            self.assertEqual(client.get(self.base+'/api/state').status_code,401)
+            self.assertEqual(client.post(self.base+'/api/access/verify',json={'transcript':'1234'}).status_code,401)
+            self.assertEqual(client.post(self.base+'/api/account/options',json={'kind':'add'}).status_code,401)
+
     def test_complete_listing(self):
         with self.verified_client() as client:
             def post(path,body):
@@ -209,9 +406,28 @@ class HTTPFlow(unittest.TestCase):
             for t in ['300','yes']:
                 state=post('/api/chat',{'message':t});self.assertEqual(client.get(self.base+'/api/history').json()['listings'],[])
             self.assertEqual(state['stage'],'final_confirm')
+            saved=state['product'].copy()
+            state=post('/api/chat',{'message':'other questions'})
+            state=post('/api/chat',{'message':'yes','voice':True,'expected_revision':state['revision'],'expected_stage':state['stage']})
+            self.assertEqual(state['stage'],'final_confirm');self.assertEqual(state['product'],saved);self.assertFalse(state['approval_voice'])
+            self.assertEqual(client.get(self.base+'/api/history').json()['listings'],[])
+            state=post('/api/chat',{'message':'continue my product'});self.assertTrue(state['approval_voice'])
             state=post('/api/chat',{'message':'yes'});self.assertEqual(state['stage'],'chat')
             history=client.get(self.base+'/api/history').json();self.assertEqual(len(history['listings']),1);self.assertEqual(history['sales'],[])
             url=history['listings'][0]['url'];self.assertIn('Bamboo basket',client.get(self.base+url).text)
+            listing=history['listings'][0];store_url='/marketplace/product/'+listing['id']
+            self.assertEqual(listing['marketplace_url'],store_url)
+            for query in ['Bamboo basket',listing['id']]:
+                market=client.get(self.base+'/marketplace',params={'q':query})
+                self.assertEqual(market.status_code,200);self.assertIn(listing['id'],market.text);self.assertIn('Your published listing',market.text)
+            product=client.get(self.base+store_url);self.assertEqual(product.status_code,200);self.assertIn('Bamboo basket',product.text)
+            self.assertIn('/photo/'+listing['product']['photo'],product.text)
+            with self.verified_client() as another:
+                self.assertNotIn(listing['id'],another.get(self.base+'/marketplace').text)
+                self.assertEqual(another.get(self.base+store_url).status_code,404)
+            self.assertNotIn(listing['id'],requests.get(self.base+'/marketplace').text)
+            self.assertEqual(requests.get(self.base+store_url).status_code,404)
+
             self.assertEqual(requests.get(self.base+url).status_code,401)
             self.assertEqual(post('/api/chat',{'message':'Open the product listing'})['navigate'],url)
             self.assertIn(url,client.get(self.base+'/listings').text)

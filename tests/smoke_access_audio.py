@@ -20,6 +20,7 @@ import time
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
+from passkey_fixture import register_client
 from dotenv import load_dotenv
 load_dotenv(ROOT/'.env')
 import imageio_ffmpeg
@@ -73,8 +74,7 @@ def main():
                 for fmt in ('webm','mp4'):
                     for success_at in (1,2,3,None):
                         with requests.Session() as client:
-                            signup=client.post(base+'/api/account/pin',json={'kind':'register','pin':'0472','confirmation':'0472'},timeout=10)
-                            signup.raise_for_status()
+                            register_client(client,base)
                             challenge=client.post(base+'/api/access/start',json={},timeout=10).json()
                             # A known code in this isolated fixture only; the recognizer never receives it.
                             with sqlite3.connect(Path(folder)/'saati.db') as db:
