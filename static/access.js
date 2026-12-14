@@ -70,10 +70,17 @@ window.saatiAccess = new Promise(resolve => {
     'as-IN':'ৰেকৰ্ডিং পৰীক্ষা কৰিব পৰা নগ’ল। চেষ্টা কমোৱা নাই। নতুনকৈ ৰেকৰ্ড কৰিবলৈ কোড পুনৰ কওক টিপক।',
     'te-IN':'రికార్డింగ్‌ను తనిఖీ చేయలేకపోయాను. ప్రయత్నం తగ్గలేదు. కొత్తగా రికార్డ్ చేయడానికి కోడ్ మళ్లీ చెప్పండి నొక్కండి.'
   };
-  copy['en-IN'].privacy='Tap the microphone, say the four digits, then tap Stop and check. The recording is processed locally on this server and discarded after processing.';
-  copy['hi-IN'].privacy='माइक्रोफ़ोन दबाएँ, चार अंक बोलें, फिर रोकें और जाँचें दबाएँ। रिकॉर्डिंग इसी सर्वर पर संसाधित होकर हटा दी जाती है।';
-  copy['as-IN'].privacy='মাইক্ৰ’ফোন টিপি চাৰিটা অংক কওক। তাৰ পাছত বন্ধ কৰি পৰীক্ষা কৰক টিপক। ৰেকৰ্ডিং এই চাৰ্ভাৰত প্ৰক্ৰিয়া কৰি আঁতৰোৱা হয়।';
-  copy['te-IN'].privacy='మైక్రోఫోన్ నొక్కి నాలుగు అంకెలు చెప్పండి. తర్వాత ఆపి తనిఖీ చేయండి నొక్కండి. రికార్డింగ్ ఈ సర్వర్‌లో ప్రాసెస్ చేసి తొలగిస్తారు.';
+  copy['en-IN'].privacy='Tap the microphone and say the four digits. Checking starts automatically after a short pause; Stop and check is also available. The recording is processed on this server and discarded afterward.';
+  copy['hi-IN'].privacy='माइक्रोफ़ोन दबाकर चार अंक बोलें। थोड़ा रुकने पर जाँच अपने आप शुरू होगी। ज़रूरत हो तो रोकें और जाँचें दबाएँ। रिकॉर्डिंग इसी सर्वर पर जाँच के बाद हटा दी जाती है।';
+  copy['as-IN'].privacy='মাইক্ৰ’ফোন টিপি চাৰিটা অংক কওক। অলপ ৰ’লে নিজে পৰীক্ষা আৰম্ভ হ’ব। প্ৰয়োজন হ’লে বন্ধ কৰি পৰীক্ষা কৰক টিপক। ৰেকৰ্ডিং পৰীক্ষাৰ পাছত আঁতৰোৱা হয়।';
+  copy['te-IN'].privacy='మైక్రోఫోన్ నొక్కి నాలుగు అంకెలు చెప్పండి. కొద్దిసేపు ఆగితే తనిఖీ స్వయంగా మొదలవుతుంది. అవసరమైతే ఆపి తనిఖీ చేయండి నొక్కండి. తనిఖీ తర్వాత రికార్డింగ్ తొలగిస్తారు.';
+  const optionalCopy={
+    'en-IN':{choiceTitle:'How would you like to continue?',choiceIntro:'Your PIN is verified. You can use Saathi without speaking. The spoken code is optional.',skip:'Continue with PIN only',voice:'Try the optional spoken code',continuing:'Opening your workspace…',choiceFailed:'Could not continue. Please try again.',voiceLocked:'The optional voice check is paused for 15 minutes. You can still continue with your PIN.'},
+    'hi-IN':{choiceTitle:'कैसे आगे बढ़ना चाहेंगे?',choiceIntro:'आपके पिन की पुष्टि हो गई है। बिना बोले भी साथी इस्तेमाल कर सकते हैं। कोड बोलना वैकल्पिक है।',skip:'केवल पिन से आगे बढ़ें',voice:'वैकल्पिक कोड बोलकर देखें',continuing:'आपका काम का पेज खोल रही हूँ…',choiceFailed:'आगे नहीं बढ़ पाए। फिर कोशिश करें।',voiceLocked:'आवाज़ की वैकल्पिक जाँच पंद्रह मिनट के लिए रुकी है। पिन से आगे बढ़ सकते हैं।'},
+    'as-IN':{choiceTitle:'কেনেকৈ আগবাঢ়িব বিচাৰে?',choiceIntro:'আপোনাৰ পিন নিশ্চিত হৈছে। কথা নোকোৱাকৈও সাথী ব্যৱহাৰ কৰিব পাৰে। কোড কোৱা ঐচ্ছিক।',skip:'কেৱল পিনৰে আগবাঢ়ক',voice:'ঐচ্ছিক কোড কৈ চাওক',continuing:'আপোনাৰ কৰ্মস্থান খুলি আছোঁ…',choiceFailed:'আগবাঢ়িব পৰা নগ’ল। আকৌ চেষ্টা কৰক।',voiceLocked:'ঐচ্ছিক মাতৰ পৰীক্ষা পোন্ধৰ মিনিটৰ বাবে বন্ধ। পিনৰে আগবাঢ়িব পাৰে।'},
+    'te-IN':{choiceTitle:'ఎలా కొనసాగాలనుకుంటున్నారు?',choiceIntro:'మీ పిన్ నిర్ధారించబడింది. మాట్లాడకుండానే సాథీని ఉపయోగించవచ్చు. కోడ్ చెప్పడం ఐచ్ఛికం.',skip:'పిన్‌తో మాత్రమే కొనసాగండి',voice:'ఐచ్ఛిక వాయిస్ కోడ్ ప్రయత్నించండి',continuing:'మీ కార్యస్థలం తెరుస్తున్నాను…',choiceFailed:'కొనసాగలేకపోయాము. మళ్లీ ప్రయత్నించండి.',voiceLocked:'ఐచ్ఛిక వాయిస్ తనిఖీ పదిహేను నిమిషాలు ఆగింది. పిన్‌తో కొనసాగవచ్చు.'}
+  };
+  for(const [locale,labels] of Object.entries(optionalCopy))Object.assign(copy[locale],labels,{locked:labels.voiceLocked});
   const digits = {
     'en-IN':['zero','one','two','three','four','five','six','seven','eight','nine'],
     'hi-IN':['जीरो','एक','दो','तीन','चार','पाँच','छह','सात','आठ','नौ'],
@@ -82,14 +89,13 @@ window.saatiAccess = new Promise(resolve => {
   };
   let current, busy=false, audio, audioURL, version=0, timer, pending, requestController, cancelSpeech;
   let researchVoice=false, capture, captureStream, captureChunks=[], captureStarted=0, cancelCapture, submitting=false, checking=false, checkJob=0, checkController;
-  const hosted=document.body.dataset?.hosted==='true';
-  const selectedLocale = () => $('accessLanguage').value;
-  // Only send languages supported by the local spoken digit recognizer.
-  const language = () => copy[selectedLocale()] ? selectedLocale() : 'en-IN';
+  let stopSpeechWatch,voiceChosen=false,continuing=false,voiceDevice=false;
+  const language = () => $('accessLanguage').value;
   const words = () => copy[language()];
   const nonce = () => [...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('');
   const blobText=blob=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});
   async function finishCapture(){
+    stopSpeechWatch?.();stopSpeechWatch=undefined;
     const recorder=capture, stream=captureStream;capture=undefined;captureStream=undefined;
     if(!recorder){stream?.getTracks().forEach(x=>x.stop());throw new Error('No recording');}
     const parts=captureChunks;captureChunks=[];let deadline;
@@ -106,6 +112,8 @@ window.saatiAccess = new Promise(resolve => {
     }finally{clearTimeout(deadline);cancelCapture=undefined;stream?.getTracks().forEach(x=>x.stop());}
   }
   function stop() {
+    continuing=false;
+    stopSpeechWatch?.();stopSpeechWatch=undefined;
     checkJob++;checking=false;checkController?.abort();checkController=undefined;
     version++; cancelCapture?.();cancelCapture=undefined;submitting=false; clearTimeout(timer); requestController?.abort(); requestController=undefined;
     cancelSpeech?.(); cancelSpeech=undefined;
@@ -117,32 +125,23 @@ window.saatiAccess = new Promise(resolve => {
   }
   function render(message='') {
     const w=words();
-    const fallback=selectedLocale()!==language();
-    $('codeLanguageNote').hidden=!fallback;
-    if(fallback)$('codeLanguageNote').textContent='Speak the digits in English or type them below. Chat will use '+($('accessLanguage').selectedOptions?.[0]?.textContent||selectedLocale())+'.';
-    $('accessTitle').textContent=w.title; $('accessIntro').textContent=w.intro;
+    $('accessTitle').textContent=voiceChosen?w.title:w.choiceTitle; $('accessIntro').textContent=voiceChosen?w.intro:w.choiceIntro;
+    $('accessVoicePanel').hidden=!voiceChosen;$('accessSkip').textContent=w.skip;$('accessSkip').disabled=continuing;
+    if(voiceDevice){$('accessSkip').textContent=({'hi-IN':'पिन से प्रवेश करें','as-IN':'পিনৰে প্ৰৱেশ কৰক','te-IN':'పిన్‌తో ప్రవేశించండి'})[language()]||'Use PIN sign-in instead';}
+    $('accessVoice').textContent=w.voice;$('accessVoice').hidden=voiceChosen;$('accessVoice').disabled=continuing;
     const recording=capture?.state==='recording';
     $('accessHear').textContent='🔊 '+w.hear; $('accessMic').textContent=recording?'⏹ '+w.stop:'🎤 '+w.mic;
-    $('status').textContent=current?.locked?'Saathi · access paused':'Saathi · code check';
+    $('status').textContent=voiceChosen?(current?.locked?'Saathi · optional voice paused':'Saathi · optional code'):'Saathi · PIN verified';
     $('accessPrivacy').textContent=w.privacy; $('accessNote').textContent=w.note;
     $('accessCode').textContent=current?.code ? [...current.code].join('  ') : '';
     $('accessAttempts').textContent=w.left+(current?.attempts_remaining??3);
     $('accessMessage').textContent=current?.locked ? w.locked : message;
     $('accessHear').disabled=busy||!current?.code||current?.locked;
-    $('accessMic').disabled=(busy&&!recording&&!cancelSpeech)||!current?.code||current?.locked||!!pending;
-    $('accessLanguage').disabled=busy||!!pending;
-    $('accessAlternative').hidden=!current?.code||current.locked;
-    $('checkCode').disabled=$('typedCode').disabled=busy||!!pending||!current?.code||current.locked;
+    $('accessMic').disabled=(busy&&!recording)||!current?.code||current?.locked||!!pending;
+    $('accessLanguage').disabled=busy||!!pending||continuing;
     $('accessRetry').hidden=!pending&&!(!current&&!busy);
     $('accessRetry').disabled=busy||checking;
     $('accessRetry').textContent=w.retry;
-    if(hosted){
-      $('accessTitle').textContent='Check your code';
-      $('accessIntro').textContent='Type the four digits shown here to continue.';
-      $('accessAlternative').open=true;
-      $('accessMic').hidden=$('accessPrivacy').hidden=$('codeLanguageNote').hidden=true;
-      if(message===w.waiting)$('accessMessage').textContent='';
-    }
   }
   async function post(path, body, controller=new AbortController()) {
     const deadline=setTimeout(()=>controller.abort(),90000);
@@ -158,16 +157,8 @@ window.saatiAccess = new Promise(resolve => {
   }
   async function say(text) {
     if(current?.locked && !text) return;
-    if(hosted){
-      if(current?.code&&text===prompt()&&window.saatiReadAloud){
-        try{await window.saatiReadAloud(text,language(),cancel=>{cancelSpeech=cancel;});}
-        catch(_){render('You can read the code above.');}
-      }
-      return;
-    }
     const v=version; busy=true; render($('accessMessage').textContent);
     try {
-      if(document.body.dataset?.speech==='device')throw new Error('Using device speech');
       requestController=new AbortController();
       timer=setTimeout(()=>requestController?.abort(),20000);
       const response=await fetch('/api/speech',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -181,30 +172,24 @@ window.saatiAccess = new Promise(resolve => {
         timer=setTimeout(()=>fail(new Error('Audio timed out')),30000);
         audio.onended=done; audio.onerror=fail; audio.play().catch(fail);
       });
-    } catch(error) {
-      clearTimeout(timer);
-      if(v===version && window.saatiReadAloud){
-        try{await window.saatiReadAloud(text,language(),cancel=>{cancelSpeech=cancel;render($('accessMessage').textContent);});}
-        catch(_){if(v===version)render($('accessMessage').textContent);}
-      }
-    }
+    } catch(error) { if(v===version) $('accessMessage').textContent=words().waiting; }
     finally { if(v===version){clearTimeout(timer);cancelSpeech=undefined;busy=false; render($('accessMessage').textContent);} }
   }
   const prompt = () => words().prefix+[...current.code].map(d=>digits[language()][Number(d)]).join(', ');
   async function start(message='') {
-    stop(); current=undefined; busy=true; $('accessHeard').textContent=''; render(message);
+    stop(); voiceChosen=true;current=undefined; busy=true; $('accessHeard').textContent=''; render(message);const v=version;
     try {
-      current=await post('/api/access/start',{}); busy=false;
-      if(current.verified) return unlock(true);
+      requestController=new AbortController();const result=await post('/api/access/start',{},requestController);if(v!==version)return;current=result;busy=false;
+      if(current.verified) return unlock();
       render(message||words().waiting);
       if(current.locked) await say(words().locked);
       else await say((message?message+' ':'')+words().intro+' '+prompt());
-    } catch(error) { busy=false; render(words().failed); }
+    } catch(error) { if(v===version){busy=false;render(words().failed);} }
   }
-  function unlock(resumed=false) {
+  function unlock() {
     stop(); $('accessGate').hidden=true; document.body.classList.remove('access-pending');
     if(current.access_expires_at) setTimeout(()=>window.location.reload(),Math.max(0,current.access_expires_at*1000-Date.now()));
-    resolve(resumed?undefined:selectedLocale());
+    resolve(language());
   }
   async function check() {
     if(checking||!pending)return;
@@ -214,18 +199,19 @@ window.saatiAccess = new Promise(resolve => {
     try {
       const recording=pending.recording;
       checkController=new AbortController();
-      const result=await post(recording?'/api/access/recording':'/api/access/verify',pending,checkController);
+      const result=await post('/api/access/recording',pending,checkController);
       if(v!==version)return;
       if(result.heard_text)$('accessHeard').textContent=words().heard+result.heard_text;
       pending=undefined; current={...current,...result};
       if(result.verified){
-        if(researchVoice&&recording){
+        if(researchVoice){
           try{
-            const assessment=await post('/api/speaker/check',{recording});
+            if(!recording)throw new Error('No local recording');
+            const assessment=await post('/api/speaker/check',{recording});if(v!==version)return;
             $('speakerAssessment').textContent='Experimental voice similarity: '+assessment.similarity.toFixed(3)+'. No validated match threshold. Your account PIN provides sign-in.';
-          }catch(error){$('speakerAssessment').textContent='Voice comparison was unavailable. Your PIN was verified; no voice match is claimed.';}
+          }catch(error){if(v!==version)return;$('speakerAssessment').textContent='Voice comparison was unavailable. Your PIN was verified; no voice match is claimed.';}
         }
-        return unlock();
+        if(v!==version)return;return unlock();
       }
       busy=false;
       if(result.reason==='expired'||result.reason==='stale_challenge') return start(words().expired);
@@ -266,7 +252,6 @@ window.saatiAccess = new Promise(resolve => {
   }
   async function listen(){
     if(capture?.state==='recording')return submitRecording();
-    if(busy&&cancelSpeech&&!pending){stop();render();}
     if(busy||current?.locked||!current?.code)return;
     if(pending)return check();
     if(!window.MediaRecorder||!navigator.mediaDevices?.getUserMedia){render(words().unavailable);return;}
@@ -282,29 +267,37 @@ window.saatiAccess = new Promise(resolve => {
       capture.onerror=()=>{if(v===version){stop();render(words().failed);}};
       capture.onstop=()=>{if(v===version&&!submitting)submitRecording();};
       captureStarted=Date.now();capture.start();render(words().listening);
+      stopSpeechWatch=window.saatiWatchSpeechEnd?.(stream,()=>{
+        if(v===version&&capture?.state==='recording'&&!submitting)submitRecording();
+      });
       $('accessMic').classList.add('spoken-highlight');timer=setTimeout(submitRecording,10000);
     }catch(error){if(v===version){stop();render(words().permission);}}
   }
-  $('accessAlternative').ontoggle=()=>{
-    if(!hosted&&$('accessAlternative').open&&current?.code&&!pending&&!checking&&!submitting){
-      stop();
-      render('');
-      $('typedCode').focus();
-    }
-  };
-  $('codeForm').onsubmit=event=>{
-    event.preventDefault();
-    const transcript=window.saatiDigits?.($('typedCode').value)??$('typedCode').value;
-    if(busy||pending||current?.locked||!current?.code||!/^[0-9]{4}$/.test(transcript))return;
-    $('typedCode').value='';
-    pending={challenge_id:current.challenge_id,transcript,request_id:nonce()};
-    return check();
-  };
+  async function continueWithPin(){
+    if(continuing)return;
+    if(voiceDevice){stop();await post('/api/account/logout',{});window.location.assign('/');return;}
+    stop();pending=undefined;continuing=true;render();$('accessChoiceMessage').textContent=words().continuing;
+    const v=version;
+    try{
+      requestController=new AbortController();
+      const result=await post('/api/access/continue',{},requestController);
+      if(v!==version)return;
+      if(!result.verified)throw new Error('No access grant');
+      current=result;$('speakerAssessment').textContent='';unlock();
+    }catch(error){if(v===version){continuing=false;render();$('accessChoiceMessage').textContent=words().choiceFailed;}}
+  }
+  $('accessSkip').onclick=continueWithPin;
+  $('accessVoice').onclick=()=>{if(!continuing)start();};
   $('accessHear').onclick=()=>{stop();say(prompt());};
   $('accessMic').onclick=listen;
   $('accessRetry').onclick=()=>pending?check():start();
-  $('accessLanguage').onchange=()=>{stop();render(words().waiting);if(current?.code&&!current.locked)say(words().intro+' '+prompt());};
+  $('accessLanguage').onchange=()=>{stop();render(voiceChosen?words().waiting:'');if(voiceChosen&&current?.code&&!current.locked)say(words().intro+' '+prompt());};
   document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();render(words().waiting);}});
   window.addEventListener('pagehide',stop);
-  (window.saatiAccountReady||Promise.resolve()).then(info=>{researchVoice=!!info?.voice_enrolled;return start();});
+  (window.saatiAccountReady||Promise.resolve()).then(async info=>{
+    researchVoice=!!info?.voice_enrolled;voiceDevice=info?.entry_path==='voice_device';
+    // Read an existing grant; do not start a challenge, play audio or request a microphone.
+    try{const response=await fetch('/api/access');if(!response.ok)throw new Error('Sign in first');current=await response.json();if(current.verified)return unlock();if(info?.entry_path==='voice_experimental'){await post('/api/account/logout',{});window.location.assign('/');return;}if(voiceDevice)return start();render();}
+    catch(_){render();}
+  });
 });

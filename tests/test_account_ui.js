@@ -1,22 +1,24 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
-async function setup(reject=false,remembered=''){
+async function setup(reject=false,remembered='',alreadySignedIn=false,deviceMode='none'){
   const els=new Map(),calls=[],stored=new Map();
   if(remembered)stored.set('saati-account-number',remembered);
   const $=id=>{
-    if(!els.has(id))els.set(id,{value:id==='accountLanguage'?'en-IN':'',textContent:'',hidden:false,disabled:false,checked:false});
+    if(!els.has(id))els.set(id,{value:id==='accountLanguage'?'en-IN':'',textContent:'',hidden:false,disabled:false,checked:false,setAttribute(k,v){this[k]=v;}});
     return els.get(id);
   };
   $('speakerSetup').hidden=true;
-  const navigator={credentials:{create(){throw new Error('Must not invoke passkeys');},get(){throw new Error('Must not invoke passkeys');}}};
-  const window={location:{origin:'http://localhost:8001'},localStorage:{getItem:key=>stored.get(key)||null,setItem:(key,value)=>stored.set(key,value)},addEventListener(){}};
+  const credential={id:'credential',rawId:new Uint8Array([1,2]).buffer,type:'public-key',response:{clientDataJSON:new Uint8Array([1]).buffer,authenticatorData:new Uint8Array([2]).buffer,signature:new Uint8Array([3]).buffer,userHandle:new Uint8Array([4]).buffer,attestationObject:new Uint8Array([5]).buffer,getTransports:()=>['internal']}};
+  const navigator={credentials:{async create(opts){calls.push({browser:'create',opts});if(deviceMode==='cancel')throw Error('cancelled');return credential;},async get(opts){calls.push({browser:'get',opts});if(deviceMode==='cancel')throw Error('cancelled');return credential;}}};
+  const window={location:{origin:'http://localhost:8001'},localStorage:{getItem:key=>stored.get(key)||null,setItem:(key,value)=>stored.set(key,value)},addEventListener(){},PublicKeyCredential:{isUserVerifyingPlatformAuthenticatorAvailable:async()=>deviceMode!=='none'}};
   const fetch=async(path,options)=>{
     calls.push({path,body:options?JSON.parse(options.body):undefined});
+    if(path==='/api/account/options')return {ok:true,json:async()=>({challenge:'AQI',user:options&&JSON.parse(options.body).kind==='add'?{id:'AQI'}:undefined})};
     if(path==='/api/account/pin'&&reject)return {ok:false,json:async()=>({error:'The account number or PIN is incorrect.'})};
-    const body=path==='/api/account'?{signed_in:false}:{signed_in:true,name:'Test artisan',account_number:'87654321',voice_enrolled:false};
+    const body=path==='/api/account'&&!alreadySignedIn?{signed_in:false}:{signed_in:true,name:'Test artisan',account_number:'87654321',voice_enrolled:false,entry_path:path==='/api/account/finish'&&JSON.parse(options.body).entry_path==='voice_device'?'voice_device':'pin',device_passkey_enrolled:path==='/api/account/finish'};
     return {ok:true,json:async()=>body};
   };
-  const ctx={window,navigator,fetch,document:{getElementById:$,querySelectorAll:()=>[...els.values()],body:{classList:{remove(){}}},addEventListener(){}},
+  const ctx={window,navigator,fetch,pauseVoice(){},document:{getElementById:$,querySelectorAll:()=>[...els.values()],body:{classList:{remove(){}}},addEventListener(){}},
     Uint8Array,AbortSignal,Date,Blob,FileReader:class{},atob,btoa,clearTimeout,setTimeout};
   vm.createContext(ctx);vm.runInContext(fs.readFileSync('static/account.js','utf8'),ctx);
   let continued=false;window.saatiAccountReady.then(()=>continued=true);
@@ -39,15 +41,28 @@ async function setup(reject=false,remembered=''){
   ui.$('accountPinConfirm').value='0472';await ui.$('pinRegister').onclick();
   assert.equal(ui.calls.filter(x=>x.path==='/api/account/pin').length,1);
   assert.equal(ui.$('accountPin').value,'');assert.equal(ui.$('accountPinConfirm').value,'');
-  assert.equal(ui.$('speakerSetup').hidden,false);assert.equal(ui.continued,false);
+  await flush();
+  assert.equal(ui.$('speakerSetup').hidden,true);assert.equal(ui.$('accountGate').hidden,true);assert.equal(ui.continued,true,'PIN proceeds to the access-method choice');
   assert.equal(ui.$('voiceConsent').checked,false);
   assert.deepEqual([...ui.stored.entries()],[['saati-account-number','87654321']],'remember only the public account number');
   await ui.$('voiceSave').onclick();assert.equal(ui.calls.filter(x=>x.path==='/api/speaker/enroll').length,0);
-  ui.$('accountContinue').onclick();await flush();assert.equal(ui.continued,true);
+  ui.$('accountSettings').onclick();assert.equal(ui.$('speakerSetup').hidden,false);assert.equal(ui.$('accountGate').hidden,false,'profile is available only when explicitly opened');
+  ui.$('accountContinue').onclick();await flush();assert.equal(ui.$('speakerSetup').hidden,true);assert.equal(ui.$('accountGate').hidden,true);
+  const signedIn=await setup(false,'87654321',true);
+  assert.equal(signedIn.continued,true);assert.equal(signedIn.$('accountGate').hidden,true);assert.equal(signedIn.$('speakerSetup').hidden,true);
+  assert.equal(signedIn.calls.filter(x=>x.path==='/api/account/pin').length,0,'listing navigation reuses the authenticated session without another PIN');
   const rejected=await setup(true,'87654321');rejected.$('accountPin').value='9999';
   await rejected.$('pinLogin').onclick();assert.equal(rejected.continued,false);
   assert.equal(rejected.$('accountPin').value,'');
   assert.match(rejected.$('accountMessage').textContent,/incorrect/);
   assert.equal(rejected.calls.at(-1).body.number,'87654321');
-  console.log('PASS: PIN confirmation, no phone/passkey API, cleared PIN fields, public-number-only storage, rejected login and explicit voice consent');
+  for(const locale of ['en-IN','hi-IN','as-IN','te-IN']){
+    const voice=await setup(false,'87654321');voice.$('accountLanguage').value=locale;voice.$('accountLanguage').onchange();
+    voice.$('chooseVoice').onclick();assert.equal(voice.$('pinForm').hidden,true);assert.equal(voice.$('voiceLogin').hidden,false);
+    assert.equal(voice.$('voiceAccountNumber').value,'87654321');
+    assert.equal(voice.calls.filter(x=>x.path==='/api/account/pin').length,0);
+    voice.$('choosePin').onclick();assert.equal(voice.$('pinForm').hidden,false);assert.equal(voice.$('voiceLogin').hidden,true);
+  }
+  assert.ok(!fs.readFileSync('static/account.js','utf8').includes('navigator.credentials'));
+  console.log('PASS: PIN or experimental voice-only choices; existing session skips sign-in/profile screens; voice profile opens only on request; PIN validation/privacy and consent remain intact');
 })().catch(error=>{console.error(error);process.exitCode=1});

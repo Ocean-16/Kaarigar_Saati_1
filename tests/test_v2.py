@@ -57,7 +57,7 @@ class V2Tests(unittest.TestCase):
         with patch.dict(os.environ,{'SERPER_API_KEY':''}),patch('market.requests.post') as post:
             self.assertEqual(research({'name':'Basket'})['status'],'unconfigured');post.assert_not_called()
     def test_repeated_lyzr_requests(self):
-        with patch.dict(os.environ,{'LYZR_API_KEY':'fake','LYZR_AGENT_ID':'fake'}), patch('lyzr.requests.post') as post:
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ,{'SAATI_DATA_DIR':folder,'LYZR_MAX_REQUESTS_PER_DAY':'100','LYZR_API_KEY':'fake','LYZR_AGENT_ID':'fake'}), patch('lyzr.requests.post') as post:
             post.return_value.json.return_value={'response':'hello'}
             agent=Lyzr()
             for _ in range(50):

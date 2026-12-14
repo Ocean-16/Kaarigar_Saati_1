@@ -7,7 +7,7 @@ window.saatiTaskCopyReady=fetch('/task-copy.json').then(response=>{
 function taskCopy(){return window.saatiTaskCopy[document.getElementById('startLanguage').value]||window.saatiTaskCopy['en-IN'];}
 function renderTaskMenu(){
  const copy=taskCopy();if(!copy)return;
- for(const [id,key] of Object.entries({taskTitle:'title',taskIntro:'intro',taskStats:'stats_label',taskSell:'sell_label',taskOther:'other_label',quickSell:'sell_label',quickStats:'stats_label',quickOther:'other_label',quickMaterials:'material_label',quickListings:'listings_label'})){
+ for(const [id,key] of Object.entries({taskTitle:'title',taskIntro:'intro',taskStats:'stats_label',taskSell:'sell_label',taskOther:'other_label',quickSell:'sell_label',quickStats:'stats_label',quickOther:'other_label',quickMaterials:'material_label',quickListings:'listings_label',quickResume:'resume_label'})){
   const node=document.getElementById(id);if(node)node.textContent=copy[key];
  }
  const chat=document.querySelector('#chatMode strong'),voice=document.querySelector('#voiceMode strong');

@@ -6,7 +6,7 @@ import re, unicodedata, logging, string
 # best-effort and must be tested with native speakers before deployment.
 PHRASES={
 'en-IN':('yes|yes confirm|i confirm|i approve|confirm|approve','no|no change|reject|not yet'),
-'hi-IN':('हाँ|हां|जी हाँ|जी हां|haan|han|haँ','नहीं|नही|नहीं बदलें|nahi|nahin'),
+'hi-IN':('हाँ|हां|हा|जी हाँ|जी हां|haan|han|haँ','नहीं|नही|नहीं बदलें|nahi|nahin'),
 'kn-IN':('ಹೌದು|ಹೂದು|haudu|howdu','ಇಲ್ಲ|illa'),
  'te-IN':('అవును|avunu','కాదు|లేదు|kaadu|ledu'),
  'ta-IN':('ஆம்|ஆமாம்|aam|aamaam','இல்லை|illai'),

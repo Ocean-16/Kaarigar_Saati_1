@@ -6,6 +6,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 os.environ.update(VERCEL='1',VERCEL_URL='saati-test.vercel.app',SAATI_ORIGIN='https://saati-test.vercel.app',
     DATABASE_URL=os.environ.get('SAATI_TEST_DATABASE_URL',''),SAATI_DISABLE_AMAZON='1',
     LYZR_API_KEY='',LYZR_AGENT_ID='',GEMINI_API_KEY='',TAVILY_API_KEY='',SERPER_API_KEY='')
+test_data=tempfile.TemporaryDirectory(prefix='saati-hosted-check-')
+os.environ['SAATI_DATA_DIR']=test_data.name
 import app
 app.app.testing=True
 client=app.app.test_client()
@@ -13,11 +15,12 @@ def call(path,body=None,status=200):
     r=client.open(path,method='POST' if body is not None else 'GET',json=body,base_url=os.environ['SAATI_ORIGIN'])
     assert r.status_code==status,(path,r.status_code,r.data[:200])
     return r.json if r.is_json else r.data
-assert b'Welcome to Saathi' in call('/')
+assert b'accountGate' in call('/')
 assert b'accountGate' in call('/style.css')
 who=call('/api/account/pin',dict(kind='register',pin='4321',confirmation='4321',name='Test'))
 def verify():
     code=call('/api/access/start',{})
+    if code.get('verified'):return
     assert call('/api/access/verify',dict(challenge_id=code['challenge_id'],request_id=secrets.token_hex(16),transcript=code['code']))['verified']
 verify()
 def chat(text):
@@ -48,3 +51,6 @@ verify()
 assert call(photo)[:2]==b'\xff\xd8'
 assert call('/api/history')['listings'][0]['url']==url
 print('Hosted flow passed', 'Postgres' if app.POSTGRES else 'temporary SQLite')
+assert b'DEMO-' in call('/marketplace?q=Basket')
+assert b'No matching products' in call('/marketplace?q=NoSuchProduct999') or b'No products' in call('/marketplace?q=NoSuchProduct999')
+test_data.cleanup()

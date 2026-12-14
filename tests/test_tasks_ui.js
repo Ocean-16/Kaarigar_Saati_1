@@ -3,7 +3,7 @@ const packs=JSON.parse(fs.readFileSync('static/task-copy.json','utf8'));
 class Element{
  constructor(id=''){this.id=id;this.value='';this.hidden=false;this.children=[];this.textContent='';this.dataset={};}
  append(...x){this.children.push(...x);if(x[0]?.value&&!this.value)this.value=x[0].value}
- replaceChildren(){this.children=[]}setAttribute(){}removeAttribute(){}
+ replaceChildren(){this.children=[]}setAttribute(){}removeAttribute(){}addEventListener(){}
 }
 (async()=>{
  for(const locale of Object.keys(packs)){
@@ -30,6 +30,8 @@ class Element{
    assert.equal(get('conversation').hidden,false);assert.equal(get('welcome').hidden,true);
   }
   assert.equal(calls.length,3,'Each task click sends exactly one request');
+  for(const next of Object.keys(packs)){get('startLanguage').value=next;get('startLanguage').onchange();assert.equal(get('taskSell').textContent,packs[next].sell_label);assert.equal(get('voiceLanguage').value,next);}
+
  }
  console.log('PASS: actual menu click handlers, localization, selected-language requests and chat transition in English, Hindi, Assamese and Telugu');
 })().catch(error=>{console.error(error);process.exitCode=1});

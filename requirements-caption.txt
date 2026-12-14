@@ -1,0 +1,6 @@
+-r requirements-images.txt
+# Optional, free server-side image captioning; not a conversation model.
+torch>=2.6,<3
+transformers>=4.48,<5
+safetensors>=0.4,<1
+huggingface-hub>=0.28,<1

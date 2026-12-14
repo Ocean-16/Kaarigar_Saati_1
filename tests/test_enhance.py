@@ -21,7 +21,7 @@ class PhotoChoices(unittest.TestCase):
                          patch.object(app,'UPLOADS',self.root),
                          patch.object(app.accounts,'account',return_value={'id':'a'*64}),
                          patch.object(app.Handler,'has_access',return_value=True),
-                         patch.dict(os.environ,{'SERPER_API_KEY':'','GEMINI_API_KEY':'','LYZR_API_KEY':'','SAATI_DISABLE_AMAZON':'1','MARKETPLACE_MODE':'demo'}),
+                         patch.dict(os.environ,{'SAATI_DATA_DIR':str(self.root),'LYZR_MAX_REQUESTS_PER_DAY':'20','SERPER_API_KEY':'','GEMINI_API_KEY':'','LYZR_API_KEY':'','SAATI_DISABLE_AMAZON':'1','MARKETPLACE_MODE':'demo'}),
                          patch('engine.check_photo',return_value=('match','a pot'))):
             override.start()
             self.addCleanup(override.stop)

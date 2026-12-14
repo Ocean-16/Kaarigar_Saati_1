@@ -1,6 +1,7 @@
 """Vercel WSGI bridge and PostgreSQL support for Saati."""
 import io
 import os
+import re
 from contextlib import contextmanager
 from flask import Flask, request, Response
 
@@ -9,9 +10,12 @@ class Postgres:
     replacements = {
         'pin_ip_limits': 'bucket failures until',
         'passkey_ceremonies': 'session kind challenge account name expires',
-        'access_login_grants': 'session account expires',
+        'access_login_grants': 'session account expires method',
         'access_challenges': 'session challenge code expires attempts locked_until verified_until',
         'speaker_profiles': 'account encrypted expires notice',
+        'voice_signins': 'session account challenge code expires scope ip_scope processing',
+        'voice_signin_limits': 'scope attempts until',
+        'voice_signin_starts': 'scope count until',
     }
 
     def __init__(self, conn):
@@ -32,8 +36,11 @@ class Postgres:
                               'listings (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL, rowid BIGSERIAL)')
             sql = sql.replace('sales (id INTEGER PRIMARY KEY', 'sales (id BIGSERIAL PRIMARY KEY')
         if sql.startswith('INSERT OR REPLACE INTO'):
-            table = sql.split()[4]
-            key, *fields = self.replacements[table].split()
+            match=re.match(r'INSERT OR REPLACE INTO (\w+)\s*(?:\(([^)]+)\))?',sql)
+            table=match[1]
+            key,*all_fields=self.replacements[table].split()
+            columns=[x.strip() for x in match[2].split(',')] if match[2] else [key,*all_fields]
+            fields=[f for f in columns if f!=key]
             sql = sql.replace('INSERT OR REPLACE', 'INSERT')
             sql += f' ON CONFLICT ({key}) DO UPDATE SET ' + ','.join(f'{f}=excluded.{f}' for f in fields)
         sql = sql.replace("json_set(data,'$.sandbox',json(?))",
@@ -61,7 +68,7 @@ def make_app(handler, initialize):
     class WebRequest(handler):
         def __init__(self):
             self.headers = request.headers
-            self.path = request.path
+            self.path = request.full_path.removesuffix('?')
             self.client_address = (request.headers.get('X-Vercel-Forwarded-For') or request.remote_addr or 'unknown',0)
             self.rfile = io.BytesIO(request.get_data())
             self.wfile = io.BytesIO()
@@ -83,10 +90,10 @@ def make_app(handler, initialize):
         from urllib.parse import urlsplit
         if request.host != urlsplit(origin()).netloc:
             return 'Open Saati at its configured address.',421
-        if request.method=='POST' and (path.startswith('api/speaker/') or path=='api/access/recording'):
-            return {'error':'Use the on-screen code entry on this hosted demo.'},422
-        if path.startswith('api/') or path in ('home','listings','enhance') or path.startswith(('listing/','photo/')) or request.cookies.get('saati'):
-            initialize()
+        if request.method=='POST' and (path.startswith('api/speaker/') or path in ('api/access/recording','api/voice-login/verify','api/transcribe')):
+            return {'error':'Speech and speaker models are unavailable on this hosted demo. Use PIN sign-in or typed chat. No voice trial was used.'},503
+        # Account-aware rendering (including the public demo market) reads the DB.
+        initialize()
         job = WebRequest()
         if request.method=='POST':
             job.do_POST()

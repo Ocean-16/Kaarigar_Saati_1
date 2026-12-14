@@ -36,6 +36,10 @@ def revoke(db,account):
 
 
 def key(data_dir):
+    if os.getenv('VERCEL')=='1' and os.getenv('DATABASE_URL'):
+        from accounts import pin_pepper
+        import hmac
+        return hmac.digest(pin_pepper(data_dir),b'saati-speaker-profile-v1','sha256')
     path=Path(data_dir)/'speaker-profile.key'
     try:
         fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
@@ -62,7 +66,7 @@ def profile(db,account,data_dir):
     return SpeakerProfile(**data)
 
 
-def decode(encoded):
+def decode(encoded,*,min_seconds=1):
     """Decode bounded browser recordings locally. No recording is retained."""
     import soundfile as sf
     import numpy as np
@@ -74,7 +78,7 @@ def decode(encoded):
     if raw[:4] in (b'RIFF',b'fLaC'):
         source=io.BytesIO(raw)
         with sf.SoundFile(source) as stream:
-            if stream.channels!=1 or not 1<=stream.frames/stream.samplerate<=20:
+            if stream.channels!=1 or not min_seconds<=stream.frames/stream.samplerate<=20:
                 raise ValueError('Use a mono recording between one and twenty seconds.')
             samples=stream.read(dtype='float32'); rate=stream.samplerate
     else:
@@ -90,7 +94,7 @@ def decode(encoded):
                 '-t','21','-ac','1','-ar','16000','-f','f32le','pipe:1'],capture_output=True,timeout=12)
         if result.returncode: raise ValueError('Could not decode the recording.')
         samples=np.frombuffer(result.stdout,dtype='<f4').copy();rate=16000
-    if not 1<=len(samples)/rate<=20 or not np.isfinite(samples).all():
+    if not min_seconds<=len(samples)/rate<=20 or not np.isfinite(samples).all():
         raise ValueError('Use a clear recording between one and twenty seconds.')
     peak=float(np.max(np.abs(samples)))
     if peak>1:
@@ -101,14 +105,14 @@ def decode(encoded):
     return samples,rate
 
 
-def enroll(recordings,account):
+def enroll(recordings,account,notice=NOTICE):
     from voice_research.audio import encode_audio
     from voice_research.authenticity.speaker import ConsentRecord,enroll_speaker
     if not isinstance(recordings,list) or len(recordings)!=3: raise ValueError('Record three separate samples.')
     if not LOCK.acquire(blocking=False): raise RuntimeError('Voice processing is busy. Please try again.')
     try:
         now=time.time()
-        consent=ConsentRecord(account,secrets.token_hex(16),now,now+CONSENT_SECONDS,NOTICE)
+        consent=ConsentRecord(account,secrets.token_hex(16),now,now+CONSENT_SECONDS,notice)
         clips=[encode_audio(*decode(clip)) for clip in recordings]
         result=enroll_speaker(clips,subject_id=account,consent=consent,now=now)
         return replace(result,expires_at=consent.expires_at)

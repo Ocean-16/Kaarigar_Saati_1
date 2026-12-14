@@ -24,7 +24,7 @@ class TestFlow(unittest.TestCase):
         self.assertEqual(self.s.pop('_navigate'),'/listings')
         self.assertEqual(self.s['stage'],'collect:name')
         self.msg('products')
-        self.assertEqual(self.s['product']['name'],'products')
+        self.assertEqual(self.s['product']['name'],'Products')
     def fill(self):
         for x in ['sell a product','Basket','Bamboo','Family craft','200','5','Basket']:self.msg(x)
         self.assertEqual(self.s['stage'],'photo')

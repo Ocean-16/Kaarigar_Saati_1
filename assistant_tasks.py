@@ -86,21 +86,34 @@ def route(s,text,listings,sales):
         return task_reply(s,words(s)['search_cancelled'])
     advice=bool(re.search(r'\b(?:improve|increase|boost|tips)\b',t))
     if STATS.search(t) and not advice: return stats(s,listings,sales)
+    resume_phrases={'continue my product','resume my product','continue my draft','resume my draft','सामान की जानकारी जारी रखें','अपना सामान जारी रखें','সামগ্ৰী অব্যাহত ৰাখক','నా వస్తువు కొనసాగించు'}
+    resume_phrases.update(pack['resume_label'].casefold() for pack in COPY.values())
+    if t in resume_phrases:
+        from conversation import resume
+        s.pop('material_request',None)
+        return resume(s)
     if t in SELL:
         s.pop('material_request',None)
         if s['stage']!='chat':
+            if s.get('conversation_mode')=='questions':
+                from conversation import resume
+                return resume(s)
             return task_reply(s,words(s)['draft_resume'])
+        s.pop('conversation_mode',None)
         s.update(stage='collect:name',product={},market=None,photo_notice=None)
         return task_reply(s,words(s)['fields'][0])
     if t in OTHER:
+        s['conversation_mode']='questions'
         s.pop('material_request',None)
         return task_reply(s,words(s)['other_prompt'])
     # A sale description may contain both a material and its making cost.
     # Keep that message in product intake instead of treating it as a market query.
     describing_sale=bool(re.search(r'\b(?:i want to sell|i am selling|sell \d|list my)\b',t))
-    if MATERIALS.search(t) and not describing_sale: return material_flow(s,text,begin=True)
+    explanation=bool(re.search(r'\b(?:why|explain|affect|vary|difference|calculate)\b|क्यों|फर्क|কিয়|ఎందుకు',t))
+    if MATERIALS.search(t) and not describing_sale and not explanation: return material_flow(s,text,begin=True)
     if s.get('material_request'):
-        if re.match(r'(?:how|why|can you|what should)\b',t):
+        from conversation import is_question,quick_question
+        if is_question(text) or quick_question(text):
             s.pop('material_request',None)
             return None
         return material_flow(s,text)

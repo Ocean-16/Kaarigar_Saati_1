@@ -1,0 +1,4 @@
+-r requirements.txt
+# Optional free server-side image cutout backend; no model/JIT downloads at runtime.
+numpy>=1.26,<3
+onnxruntime>=1.23,<2

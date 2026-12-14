@@ -16,6 +16,17 @@ class PINTests(unittest.TestCase):
         row=self.db.execute('SELECT * FROM pin_accounts WHERE account=?',(owner,)).fetchone()
         return sid,owner,row
 
+    def test_old_access_grants_migrate_without_changing_their_meaning(self):
+        import sqlite3
+        db=sqlite3.connect(':memory:')
+        try:
+            db.execute('CREATE TABLE access_login_grants(session TEXT PRIMARY KEY, account TEXT NOT NULL, expires REAL NOT NULL)')
+            db.execute("INSERT INTO access_login_grants VALUES('existing-session','owner',1234)")
+            accounts.initialize(db);accounts.initialize(db)
+            row=db.execute('SELECT session,account,expires,method FROM access_login_grants').fetchone()
+            self.assertEqual(row,('existing-session','owner',1234.0,'voice_code'))
+        finally:db.close()
+
     def test_hash_storage_public_number_and_leading_zero_pin(self):
         sid,owner,row=self.register()
         self.assertEqual(len(row['number']),8);self.assertNotEqual(row['digest'],b'0472')
