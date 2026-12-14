@@ -432,6 +432,16 @@ class HTTPFlow(unittest.TestCase):
             self.assertEqual(state['navigate'],'/listings')
             self.assertIsNone(state['material_request'])
 
+    def test_journey_assets_are_public_but_completion_is_account_scoped(self):
+        for asset in ['/journey.js','/journey.css']:
+            response=requests.get(self.base+asset,timeout=5)
+            self.assertEqual(response.status_code,200)
+            self.assertNotIn('text/html',response.headers['Content-Type'])
+        page=requests.get(self.base,timeout=5).text
+        self.assertIn('id="productJourney"',page)
+        self.assertNotIn('data-published-id=',page)
+        self.assertEqual(requests.get(self.base+'/listing/'+'a'*32,timeout=5).status_code,401)
+
     def test_complete_listing(self):
         with self.verified_client() as client:
             def post(path,body):
@@ -464,7 +474,7 @@ class HTTPFlow(unittest.TestCase):
             state=post('/api/chat',{'message':'yes','artisan':'Asha'});self.assertEqual(state['stage'],'chat')
             history=client.get(self.base+'/api/history').json();self.assertEqual(len(history['listings']),1);self.assertEqual(history['sales'],[])
             url=history['listings'][0]['url'];self.assertIn('Bamboo basket',client.get(self.base+url).text)
-            listing=history['listings'][0];store_url='/marketplace/product/'+listing['id']
+            listing=history['listings'][0];self.assertIn('data-published-id="'+listing['id']+'"',client.get(self.base+url).text);store_url='/marketplace/product/'+listing['id']
             self.assertEqual(listing['marketplace_url'],store_url)
             for query in ['Bamboo basket',listing['id']]:
                 market=client.get(self.base+'/marketplace',params={'q':query})

@@ -450,7 +450,7 @@ class Handler(BaseHTTPRequestHandler):
         if path in {'/','/style.css','/app.js','/guidance.js','/access.js','/account.js','/tasks.js','/task-copy.json','/photos.js','/photo-copy.json','/speech-end.js','/listing.js'}:
             name={'/':'index.html','/style.css':'style.css','/app.js':'app.js','/guidance.js':'guidance.js','/access.js':'access.js','/account.js':'account.js','/tasks.js':'tasks.js','/task-copy.json':'task-copy.json','/listing.js':'listing.js','/speech-end.js':'speech-end.js','/photos.js':'photos.js','/photo-copy.json':'photo-copy.json'}[path]
             return self.send(200,(ROOT/'static'/name).read_bytes(),{'index.html':'text/html; charset=utf-8','style.css':'text/css','app.js':'application/javascript','guidance.js':'application/javascript','access.js':'application/javascript','account.js':'application/javascript','tasks.js':'application/javascript','task-copy.json':'application/json; charset=utf-8','listing.js':'application/javascript','speech-end.js':'application/javascript','photos.js':'application/javascript','photo-copy.json':'application/json; charset=utf-8'}[name])
-        if path in {'/voice-login.js','/voice-actions.json','/voice-actions.js','/design.css','/craft-ui.js','/craft-scenes.js'}:
+        if path in {'/journey.js','/journey.css','/voice-login.js','/voice-actions.json','/voice-actions.js','/design.css','/craft-ui.js','/craft-scenes.js'}:
             asset=ROOT/'static'/path.lstrip('/')
             return self.send(200,asset.read_bytes(),'application/json; charset=utf-8' if path.endswith('.json') else 'text/css; charset=utf-8' if path.endswith('.css') else 'application/javascript; charset=utf-8')
         if re.fullmatch(r'/assets/(?:fonts/)?[A-Za-z0-9_-]+\.(?:png|jpg|woff2|txt)',path):
@@ -523,7 +523,7 @@ class Handler(BaseHTTPRequestHandler):
             page=page.replace('<body class="account-pending access-pending">','<body>')
             page=page.replace('<section id="accountGate"','<section id="accountGate" hidden')
             page=page.replace('<section id="accessGate"','<section id="accessGate" hidden')
-            return self.send(200,page.replace('<!-- Listings -->',f'<section id="listingPage" class="listing {page_class}">{content}</section>'),'text/html; charset=utf-8')
+            return self.send(200,page.replace('<!-- Listings -->',f'<section id="listingPage" data-published-id="{path.rsplit("/",1)[-1] if path!="/listings" else ""}" class="listing {page_class}">{content}</section>'),'text/html; charset=utf-8')
         return self.send(404,{'error':'This page is not available.'})
     def do_POST(self):
         self.sid=self.session(); path=urlparse(self.path).path

@@ -3,8 +3,9 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const phrases={'en-IN':'I want to sell a bamboo basket','hi-IN':'मुझे अपना सामान बेचना है','as-IN':'মই সামগ্ৰী বিক্ৰী কৰিব বিচাৰোঁ','te-IN':'నేను ఒక వస్తువు అమ్మాలి'};
 class Element{
- constructor(id=''){this.id=id;this.value='';this.hidden=false;this.children=[];this.textContent='';this.attrs={};}
+ constructor(id=''){this.id=id;this.value='';this.hidden=false;this.children=[];this.textContent='';this.attrs={};this.dataset={};}
  append(...nodes){this.children.push(...nodes);if(nodes[0]?.value&&!this.value)this.value=nodes[0].value;}
+ prepend(node){node.parentElement=this;this.children.unshift(node);}
  replaceChildren(){this.children=[];}setAttribute(k,v){this.attrs[k]=v;}removeAttribute(k){delete this.attrs[k];}
 }
 async function setup(locale='en-IN',options={}){
@@ -20,7 +21,7 @@ async function setup(locale='en-IN',options={}){
  class Utterance{constructor(text){this.text=text;}}
  const navigator={mediaDevices:{getUserMedia:async constraints=>{if(denied)throw {name:'NotAllowedError'};assert.equal(constraints.video,false);assert.equal(constraints.audio.channelCount,1);return {getTracks:()=>[{stop:()=>stops++}]};}}};
  const window={navigator,MediaRecorder:Recorder,SpeechSynthesisUtterance:Utterance,speechSynthesis:{cancel(){},getVoices:()=>Object.keys(phrases).map(lang=>({lang})),speak:utterance=>utterances.push(utterance)},addEventListener:(event,handler)=>{(windowEvents[event]??=[]).push(handler);},location:{pathname:'/'},saatiAccess:Promise.resolve(locale)};
- let server={stage:'chat',product:{},history:[],revision:0,language:locale,lyzr:true};
+ let server={stage:'chat',product:{},history:[],revision:0,language:locale,lyzr:true,...options.initial};
  const document={hidden:false,getElementById:get,createElement:()=>new Element(),createTextNode:text=>text,
   querySelectorAll:()=>[],addEventListener:(event,handler)=>{(events[event]??=[]).push(handler);}};
  const fetch=async(path,opts)=>{
@@ -33,17 +34,25 @@ async function setup(locale='en-IN',options={}){
    if(options.delayed)return new Promise(resolve=>{complete=()=>resolve(result);});
    return result;
   }
-  server={...server,revision:server.revision+1,reply:'Tell me about your product.',speech_language:locale,history:[{role:'assistant',text:'Tell me about your product.',language:locale}]};
+  server={...server,revision:server.revision+1,reply:'Tell me about your product.',speech_language:locale,history:[{role:'assistant',text:'Tell me about your product.',language:locale}],...options.next};
   return {ok:true,json:async()=>server};
  };
  const context={window,document,fetch,console,Blob,FileReader:Reader,AbortController,DOMException,SpeechSynthesisUtterance:Utterance,
   Date:{now:()=>clock},setTimeout:(fn,delay)=>{const id=++nextTimer;timers.set(id,{fn,delay});return id;},clearTimeout:id=>timers.delete(id)};
- vm.createContext(context);vm.runInContext(fs.readFileSync('static/voice-actions.js','utf8'),context);vm.runInContext(fs.readFileSync('static/app.js','utf8'),context);await window.saatiReady;
+ vm.createContext(context);if(options.journey)vm.runInContext(fs.readFileSync('static/journey.js','utf8'),context);vm.runInContext(fs.readFileSync('static/voice-actions.js','utf8'),context);vm.runInContext(fs.readFileSync('static/app.js','utf8'),context);await window.saatiReady;
  const timer=async delay=>{const entry=[...timers].find(([,value])=>value.delay===delay);assert(entry,'expected timer '+delay);timers.delete(entry[0]);await entry[1].fn();await flush();};
  return {get,context,window,document,recorders,requests,utterances,timers,events,windowEvents,timer,fetch,
   advance:ms=>clock+=ms,get stops(){return stops;},set denied(value){denied=value;},complete:()=>complete?.()};
 }
 (async()=>{
+ for(const locale of Object.keys(phrases)){
+  const product={name:'Basket',material:'Bamboo',story:'',cost:200,quantity:3,category:'Basket'};
+  const ui=await setup(locale,{journey:true,initial:{stage:'photo',product},next:{stage:'price',product:{...product,photo:'a'.repeat(32)+'.jpg'}}});
+  await vm.runInContext("mode='voice';voiceOn=true;$('welcome').hidden=true;$('conversation').hidden=false;request('/api/photo/approve',{preview_id:'fixture'});",ui.context);
+  assert.equal(ui.requests.length,1,'progress uses no extra AI request');assert.equal(ui.utterances.length,1,'progress and the actual reply are one spoken turn');
+  const prefix=ui.window.saatiJourney.words(locale).progress.replace('{done}',3);
+  assert.ok(ui.utterances[0].text.startsWith(prefix),'saved photo acceptance is announced in '+locale);
+ }
  for(const locale of Object.keys(phrases)){
   const ui=await setup(locale);
   ui.get('mic').onclick();await ui.timer(0);
