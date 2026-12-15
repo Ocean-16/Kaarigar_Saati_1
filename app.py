@@ -176,6 +176,23 @@ PUBLIC_FILES=frozenset({
 })
 
 class Handler(BaseHTTPRequestHandler):
+    def storage_ready(self):
+        try:
+            ensure_db()
+        except Exception as exc:
+            reason = type(exc).__name__
+            if HOSTED:
+                if not POSTGRES:
+                    reason = 'missing DATABASE_URL'
+                elif len(os.getenv('SAATI_PIN_SECRET', '').strip()) < 32:
+                    reason = 'missing or short SAATI_PIN_SECRET'
+                elif isinstance(exc, RuntimeError) and str(exc) == 'Account key mismatch':
+                    reason = 'SAATI_PIN_SECRET does not match this database'
+            logging.error('Storage initialization failed (%s)', reason)
+            self.send(503, {'error': 'Saathi could not open the account database. Please try again later.'})
+            return False
+        return True
+
     def photo_action(self,action):
         import product_images
         import photo_workflow
@@ -497,6 +514,7 @@ class Handler(BaseHTTPRequestHandler):
             if not asset.is_file():return self.send(404,{'error':'Asset unavailable.'})
             kind='image/png' if path.endswith('.png') else 'image/jpeg' if path.endswith('.jpg') else 'font/woff2' if path.endswith('.woff2') else 'text/plain; charset=utf-8'
             return self.send(200,asset.read_bytes(),kind,cache_control='private, max-age=86400')
+        if not self.storage_ready(): return
         self.sid=self.session()
         with connect() as db:
             who=accounts.account(db,self.sid)
@@ -568,14 +586,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200,page.replace('<!-- Listings -->',f'<section id="listingPage" class="listing {page_class}">{content}</section>'),'text/html; charset=utf-8')
         return self.send(404,{'error':'This page is not available.'})
     def do_POST(self):
-        self.sid=self.session(); path=urlparse(self.path).path
+        path=urlparse(self.path).path
         if not self.valid_host(path): return
+        origin=self.headers.get('Origin')
+        if origin and origin!=accounts.origin(): return self.send(403,{'error':'Please open Saati directly in your browser.'})
+        if self.headers.get('Sec-Fetch-Site')=='cross-site': return self.send(403,{'error':'Please open Saati directly.'})
+        if HOSTED and (path.startswith('/api/speaker/') or path in ('/api/access/recording','/api/voice-login/verify','/api/transcribe')):
+            return self.send(503,{'error':'Speech and speaker models are unavailable on this hosted demo. Use PIN sign-in or typed chat. No voice trial was used.'})
+        if not self.storage_ready(): return
+        self.sid=self.session()
         with connect() as db:
             who=accounts.account(db,self.sid)
             self.actor=who["id"] if who else None
-        origin=self.headers.get('Origin'); host=self.headers.get('Host')
-        if origin and origin!=accounts.origin(): return self.send(403,{'error':'Please open Saati directly in your browser.'})
-        if self.headers.get('Sec-Fetch-Site')=='cross-site': return self.send(403,{'error':'Please open Saati directly.'})
         if path in {'/api/voice-login/start','/api/voice-login/verify'}:
             return voice_signin.handle(self,path,connect,LOCK,DATA)
         if path.startswith('/api/account/') or path.startswith('/api/speaker/'):
@@ -828,7 +850,7 @@ def main():
 
 # Export the WSGI application even during deployment discovery.
 app = Flask(__name__, static_folder=None)
-make_app(Handler, ensure_db, app=app, public_files=PUBLIC_FILES, hosted=HOSTED)
+make_app(Handler, app=app)
 
 if __name__=='__main__':
     main()

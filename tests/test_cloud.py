@@ -26,18 +26,15 @@ class CloudCompatibility(unittest.TestCase):
         self.assertTrue(any('ADD COLUMN IF NOT EXISTS entry_path' in item for item in sql))
         self.assertTrue(any('ADD COLUMN IF NOT EXISTS method' in item for item in sql))
 
-    def test_wsgi_preserves_search_queries_and_blocks_missing_voice_models(self):
+    def test_wsgi_preserves_search_queries_and_checks_host(self):
         class Handler:
             def do_GET(self):
                 self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps({'path':self.path}).encode())
-        initialize=Mock();app=cloud.make_app(Handler,initialize);app.testing=True
+        app=cloud.make_app(Handler);app.testing=True
         with patch.dict(os.environ,{'SAATI_ORIGIN':'https://example.test'}):
             client=app.test_client()
             result=client.get('/marketplace?q=bamboo+basket&sort=low',base_url='https://example.test')
-            self.assertEqual(result.json['path'],'/marketplace?q=bamboo+basket&sort=low');initialize.assert_called_once()
-            for path in ['/api/voice-login/verify','/api/transcribe','/api/speaker/enroll']:
-                r=client.post(path,json={'recording':'fixture'},base_url='https://example.test')
-                self.assertEqual(r.status_code,503);self.assertIn('No voice trial',r.json['error'])
+            self.assertEqual(result.json['path'],'/marketplace?q=bamboo+basket&sort=low')
             self.assertEqual(client.get('/',base_url='https://wrong.test').status_code,421)
 
     def test_hosted_profile_key_survives_worker_temp_directories(self):

@@ -7,6 +7,7 @@
 <label id="pinNumberRow" hidden><span id="numberLabel" data-copy="accountNumber">Account number</span> <input id="accountNumber" inputmode="numeric" autocomplete="username" maxlength="8" pattern="[0-9]{8}"></label>
 <label><span id="pinLabel" data-copy="pin">Your secret PIN</span> <input id="accountPin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="4" pattern="[0-9]{4}"></label>
 <label id="pinConfirmRow"><span id="repeatLabel" data-copy="repeatPin">Repeat your PIN</span> <input id="accountPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" maxlength="4" pattern="[0-9]{4}"></label>
+<p id="pinMessage" role="status" aria-live="polite"></p>
 <div class="access-actions"><button id="pinRegister" type="button">Create account with a PIN</button><button id="pinLogin" type="button">Sign in with a PIN</button></div>
 <p class="note">No phone connection needed. Keep your PIN private; Saathi will never ask you to say it aloud. This is a local prototype with a short PIN and experimental voice comparison.</p></div>
 <div id="speakerSetup" hidden><p id="accountNumberDisplay"></p><p id="voiceEnrolled"></p>

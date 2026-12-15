@@ -35,6 +35,7 @@ window.saatiAccountReady = new Promise(resolve => {
   let who, entryChoice='pin',busy=false, stream, recorder, chunks=[], clips=[], recordingTimer, requestingMic=false, sessionTimer;
   let accountChecked=false;
   const message=text=>{$('accountMessage').textContent=text;};
+  const pinMessage=text=>{$('pinMessage').textContent=text;};
   function controls(){
     const locale=$('accountLanguage').value;
     const [title,name,number,pin,repeat,register,login,next]=fields[locale.split('-')[0]]||fields.en;
@@ -60,9 +61,11 @@ window.saatiAccountReady = new Promise(resolve => {
     $('voiceProgress').textContent=clips.length+' of 3 separate recordings ready.';
 
   }
-  async function post(path,body={}){
+  async function post(path,body={},fallback='This request could not be completed. Please try again.'){
     const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(90000)});
-    const result=await response.json();if(!response.ok)throw new Error(result.error||'Please try again.');return result;
+    const result=await response.json().catch(()=>null);
+    if(!response.ok||!result)throw new Error(result?.error||fallback);
+    return result;
   }
   let remembered='';
   try{remembered=window.localStorage.getItem('saati-account-number')||'';}catch(_){}
@@ -74,6 +77,7 @@ window.saatiAccountReady = new Promise(resolve => {
     return zero===undefined?ch:String(n-zero);
   }).join('');
   function setMode(kind){
+    pinMessage('');
     authMode=kind;$('pinNumberRow').hidden=kind==='register';$('pinConfirmRow').hidden=kind==='login';
     $('accountNameRow').hidden=kind==='login';$('accountPin').autocomplete=kind==='register'?'new-password':'current-password';
     $('accountAuthHint').textContent=kind==='register'?'Choose four secret digits. Enter them twice to create your account.':'Enter your account number and your four-digit PIN. This browser remembers your account number and language.';
@@ -83,16 +87,20 @@ window.saatiAccountReady = new Promise(resolve => {
     if(busy)return;
     if(kind!==authMode){setMode(kind);return;}
     const pin=digits($('accountPin').value),confirmation=digits($('accountPinConfirm').value),number=digits($('accountNumber').value);
-    if(!/^[0-9]{4}$/.test(pin)){message('Enter exactly four digits for your PIN.');return;}
-    if(kind==='register'&&confirmation!==pin){message('The two PIN entries do not match.');return;}
-    if(kind==='login'&&!/^[0-9]{8}$/.test(number)){message('Enter the eight-digit account number given when you registered.');return;}
-    busy=true;controls();message('Checking your account…');
+    if(!/^[0-9]{4}$/.test(pin)){pinMessage('Enter exactly four digits for your PIN.');return;}
+    if(kind==='register'&&confirmation!==pin){pinMessage('The two PIN entries do not match.');return;}
+    if(kind==='login'&&!/^[0-9]{8}$/.test(number)){pinMessage('Enter the eight-digit account number given when you registered.');return;}
+    const fallback=kind==='register'?'Saathi could not confirm that your account was created. Please try again in a moment.':'Saathi could not sign you in. Please try again in a moment.';
+    busy=true;controls();pinMessage(kind==='register'?'Creating your account…':'Signing in…');
     $('accountPin').value='';$('accountPinConfirm').value='';
     try{
-      who=await post('/api/account/pin',{kind,pin,confirmation,number,name:$('accountName').value});
+      const account=await post('/api/account/pin',{kind,pin,confirmation,number,name:$('accountName').value},fallback);
+      if(!account.signed_in||!account.account_number)throw new Error(fallback);
+      who=account;
+      pinMessage('');
       try{window.localStorage.setItem('saati-account-number',who.account_number);}catch(_){}
       $('accountNumber').value=who.account_number||'';signedIn();
-    }catch(error){message(error.message);}
+    }catch(error){pinMessage(error.name==='TypeError'||error.name==='TimeoutError'?fallback:error.message);}
     finally{busy=false;controls();}
   }
   function signedIn(showProfile=false){

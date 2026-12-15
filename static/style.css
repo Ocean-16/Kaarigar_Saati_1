@@ -187,6 +187,8 @@
   gap:20px;
 }
 #pinForm p {margin:0;line-height:1.55}
+#pinMessage {font-weight:600}
+#pinMessage:empty {display:none}
 #pinForm label {
   display:grid;
   grid-template-columns:11rem minmax(0,1fr);

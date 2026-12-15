@@ -14,6 +14,7 @@ async function setup(reject=false,remembered='',alreadySignedIn=false,deviceMode
   const fetch=async(path,options)=>{
     calls.push({path,body:options?JSON.parse(options.body):undefined});
     if(path==='/api/account/options')return {ok:true,json:async()=>({challenge:'AQI',user:options&&JSON.parse(options.body).kind==='add'?{id:'AQI'}:undefined})};
+    if(path==='/api/account/pin'&&reject==='server')return {ok:false,json:async()=>{throw new SyntaxError('FUNCTION_INVOCATION_FAILED');}};
     if(path==='/api/account/pin'&&reject)return {ok:false,json:async()=>({error:'The account number or PIN is incorrect.'})};
     const body=path==='/api/account'&&!alreadySignedIn?{signed_in:false}:{signed_in:true,name:'Test artisan',account_number:'87654321',voice_enrolled:false,entry_path:path==='/api/account/finish'&&JSON.parse(options.body).entry_path==='voice_device'?'voice_device':'pin',device_passkey_enrolled:path==='/api/account/finish'};
     return {ok:true,json:async()=>body};
@@ -54,8 +55,14 @@ async function setup(reject=false,remembered='',alreadySignedIn=false,deviceMode
   const rejected=await setup(true,'87654321');rejected.$('accountPin').value='9999';
   await rejected.$('pinLogin').onclick();assert.equal(rejected.continued,false);
   assert.equal(rejected.$('accountPin').value,'');
-  assert.match(rejected.$('accountMessage').textContent,/incorrect/);
+  assert.match(rejected.$('pinMessage').textContent,/incorrect/);
   assert.equal(rejected.calls.at(-1).body.number,'87654321');
+  const unavailable=await setup('server');
+  unavailable.$('accountPin').value='0472';unavailable.$('accountPinConfirm').value='0472';
+  await unavailable.$('pinRegister').onclick();
+  assert.match(unavailable.$('pinMessage').textContent,/could not confirm that your account was created/);
+  assert.equal(unavailable.$('pinRegister').disabled,false);
+  assert.equal(unavailable.continued,false);
   for(const locale of ['en-IN','hi-IN','as-IN','te-IN']){
     const voice=await setup(false,'87654321');voice.$('accountLanguage').value=locale;voice.$('accountLanguage').onchange();
     let introductions=0;
