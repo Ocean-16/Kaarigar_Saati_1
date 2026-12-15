@@ -8,7 +8,7 @@ class TestFlow(unittest.TestCase):
         matcher=patch('engine.check_photo',return_value=('match','a basket'))
         matcher.start(); self.addCleanup(matcher.stop)
         self.s=initial();self.ls=[];self.ai=Fake()
-        guard=patch.dict(os.environ,{'SERPER_API_KEY':''});guard.start();self.addCleanup(guard.stop)
+        guard=patch.dict(os.environ,{'SERPER_API_KEY':'','MARKETPLACE_MODE':'demo'});guard.start();self.addCleanup(guard.stop)
     def msg(self,t):return handle(self.s,t,self.ai,'test',self.ls,[],self.ls.append)
     def test_preview_navigation(self):
         request='i wanna see my product preview in simulated market'
@@ -34,6 +34,30 @@ class TestFlow(unittest.TestCase):
         self.msg('yes');self.assertEqual(self.s['stage'],'final_confirm');self.assertFalse(self.ls)
         self.msg('yes');self.assertEqual(len(self.ls),1);self.assertEqual(self.ls[0]['mode'],'demo');self.assertIn('no recorded sales',self.msg('my sales').lower())
         self.msg('yes');self.assertEqual(len(self.ls),1)
+    def test_virtual_marketplace_waits_for_sandbox_acceptance(self):
+        from demo_market import catalogue
+
+        accepted = {'ok': True, 'submission_id': 'sandbox-ref'}
+        with patch.dict(os.environ, {'MARKETPLACE_MODE': 'amazon_sandbox'}), patch(
+            'marketplace.sandbox_test', side_effect=[{'ok': False, 'message': 'Try again.'}, accepted]
+        ) as check:
+            self.fill()
+            self.msg('250')
+            self.msg('yes')
+            check.assert_not_called()
+            draft = dict(self.s['product'])
+            self.assertIn('sandbox check did not pass', self.msg('yes'))
+            self.assertEqual(self.s['stage'], 'final_confirm')
+            self.assertEqual(self.s['product'], draft)
+            self.assertFalse(self.ls)
+            reply = self.msg('yes')
+            self.assertEqual(check.call_count, 2)
+            self.assertEqual(len(self.ls), 1)
+            listing = self.ls[0]
+            self.assertEqual(listing['sandbox_approval'], accepted)
+            self.assertIn(listing['marketplace_url'], reply)
+            self.assertIn(listing['id'], {item['id'] for item in catalogue(self.ls)})
+
     def test_edit_and_reconfirm(self):
         self.fill();self.msg('250');self.msg('yes');self.msg('no');self.msg('price');self.msg('300');self.assertEqual(self.s['stage'],'price_confirm');self.assertFalse(self.ls)
     def test_reject_and_cancel(self):

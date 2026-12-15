@@ -33,6 +33,7 @@ window.saatiAccountReady = new Promise(resolve => {
     ne:['साथीमा स्वागत छ','नाम (ऐच्छिक)','खाता नम्बर','तपाईंको गोप्य पिन','पिन फेरि लेख्नुहोस्','खाता खोल्नुहोस्','साइन इन गर्नुहोस्','अगाडि बढ्नुहोस्']
   };
   let who, entryChoice='pin',busy=false, stream, recorder, chunks=[], clips=[], recordingTimer, requestingMic=false, sessionTimer;
+  let accountChecked=false;
   const message=text=>{$('accountMessage').textContent=text;};
   function controls(){
     const locale=$('accountLanguage').value;
@@ -75,7 +76,7 @@ window.saatiAccountReady = new Promise(resolve => {
   function setMode(kind){
     authMode=kind;$('pinNumberRow').hidden=kind==='register';$('pinConfirmRow').hidden=kind==='login';
     $('accountNameRow').hidden=kind==='login';$('accountPin').autocomplete=kind==='register'?'new-password':'current-password';
-    $('accountAuthHint').textContent=kind==='register'?'Choose four secret digits. Enter them twice to create your account.':'Enter your account number and your four-digit PIN. This device remembers only your account number.';
+    $('accountAuthHint').textContent=kind==='register'?'Choose four secret digits. Enter them twice to create your account.':'Enter your account number and your four-digit PIN. This browser remembers your account number and language.';
     controls();
   }
   async function pinAuth(kind){
@@ -165,20 +166,42 @@ window.saatiAccountReady = new Promise(resolve => {
     $('accountTools').hidden=false;resolve({voice_enrolled:who.voice_enrolled,entry_path:who.entry_path});
   }
   function chooseEntry(choice){
-    if(busy)return;entryChoice=choice;window.saatiStopGuidance?.();window.saatiVoiceLogin?.cancel();
+    if(busy)return;
+    const fromVoice=entryChoice==='voice'&&choice==='pin';
+    const voiceNumber=fromVoice?digits($('voiceAccountNumber').value):'';
+    entryChoice=choice;window.saatiStopGuidance?.();window.saatiVoiceLogin?.cancel();
     $('pinForm').hidden=choice!=='pin';$('voiceLogin').hidden=choice!=='voice';
     $('choosePin').setAttribute('aria-pressed',String(choice==='pin'));$('chooseVoice').setAttribute('aria-pressed',String(choice==='voice'));
     $('accountPin').value='';$('accountPinConfirm').value='';
     if(choice==='voice')$('voiceAccountNumber').value=$('accountNumber').value||remembered;
+    if(fromVoice&&/^\d{8}$/.test(voiceNumber)){
+      $('accountNumber').value=voiceNumber;
+      setMode('login');
+      $('accountPin').focus?.();
+    }
     message('');controls();window.saatiVoiceLogin?.render();
+    if(choice==='voice')window.saatiArmVoiceSignIn();
   }
   window.saatiAcceptVoiceLogin=info=>{who=info;$('accountNumber').value=who.account_number||'';try{window.localStorage.setItem('saati-account-number',who.account_number);}catch(_){}signedIn();};
+  window.saatiArmVoiceSignIn=()=>{
+    if(accountChecked&&!who?.signed_in&&entryChoice==='voice')window.saatiVoiceLogin?.schedule?.();
+  };
   $('choosePin').onclick=()=>chooseEntry('pin');$('chooseVoice').onclick=()=>chooseEntry('voice');
+  $('askSignInMethod').onclick=()=>{
+    window.saatiStopGuidance?.();
+    window.saatiVoiceLogin?.beginChoice();
+  };
   $('pinRegister').onclick=()=>pinAuth('register');$('pinLogin').onclick=()=>pinAuth('login');
   $('voiceRecord').onclick=record;$('voiceSave').onclick=saveVoice;$('voiceClear').onclick=forgetClips;
   $('voiceCompare').onclick=compareVoice;$('voiceRevoke').onclick=revoke;$('accountContinue').onclick=continueApp;
   $('voiceConsent').onchange=()=>{if(!$('voiceConsent').checked){if(recorder?.state==='recording')recorder.stop();stopMic();forgetClips();}controls();};
-  $('accountLanguage').onchange=()=>{$('accessLanguage').value=$('accountLanguage').value;controls();};
+  window.saatiRefreshAccountLanguage=controls;
+  $('accountLanguage').onchange=()=>{
+    const lang=$('accountLanguage').value;
+    $('accessLanguage').value=lang;
+    window.saatiSelectLanguage?.(lang);
+    controls();
+  };
   $('accountSettings').onclick=()=>{window.saatiStopGuidance?.();pauseVoice();$('accountGate').hidden=false;signedIn(true);};
   $('accountLogout').onclick=async()=>{try{await post('/api/account/logout');window.location.assign('/');}catch(error){message(error.message);}};
   document.addEventListener('visibilitychange',()=>{if(document.hidden){if(recorder?.state==='recording')recorder.stop();stopMic();}});
@@ -186,5 +209,17 @@ window.saatiAccountReady = new Promise(resolve => {
   $('accountNumber').value=remembered;setMode(authMode);
   $('accountPin').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();pinAuth(authMode);}};
   $('accountPinConfirm').onkeydown=$('accountPin').onkeydown;
-  fetch('/api/account').then(r=>r.json()).then(info=>{if(info.signed_in){who=info;signedIn();}}).catch(()=>message('Could not connect. Please refresh.'));
+  if(!document.body?.dataset?.hosted)chooseEntry('voice');
+  fetch('/api/account').then(r=>r.json()).then(info=>{
+    if(info.error){
+      $('pinForm').hidden=true;
+      $('authMethods').hidden=true;
+      $('accountHear').hidden=true;
+      message(info.error);
+      return;
+    }
+    accountChecked=true;
+    if(info.signed_in){who=info;signedIn();return;}
+    window.saatiArmVoiceSignIn();
+  }).catch(()=>message('Could not connect. Please refresh.'));
 });

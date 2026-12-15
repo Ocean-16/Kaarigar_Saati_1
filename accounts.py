@@ -1,5 +1,7 @@
 """PIN accounts and retained WebAuthn adapters; experimental voice login is separate."""
 import json
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import os
 import secrets
 import time
@@ -37,10 +39,69 @@ def numeric(value,length):
     return value
 
 
+def hosted_key(purpose):
+    secret=os.getenv('SAATI_PIN_SECRET','').strip()
+    if len(secret)<32:
+        raise RuntimeError('A stable SAATI_PIN_SECRET is required for hosted accounts.')
+    return hmac.digest(secret.encode(),purpose,'sha256')
+
+
+def name_key(db):
+    purpose=b'saati-account-name-v1'
+    if os.getenv('VERCEL')=='1':
+        return hosted_key(purpose)
+    filename=db.execute('PRAGMA database_list').fetchone()[2]
+    if not filename:  # In-memory test databases have no persistent key.
+        return None
+    directory=Path(filename).parent
+    if not (directory/'pin-pepper.key').exists() and (
+            db.execute('SELECT 1 FROM pin_accounts LIMIT 1').fetchone() or
+            db.execute("SELECT 1 FROM accounts WHERE typeof(name)='blob' LIMIT 1").fetchone()):
+        raise RuntimeError('Restore the original pin-pepper.key beside saati.db before signing in.')
+    return hmac.digest(pin_pepper(directory),purpose,'sha256')
+
+
+def protect_name(db,user_id,name):
+    if not name:
+        return name
+    key=name_key(db)
+    if key is None:
+        return name
+    nonce=secrets.token_bytes(12)
+    sealed=nonce+AESGCM(key).encrypt(nonce,name.encode(),user_id.encode())
+    # SQLite BLOBs distinguish encrypted names from all legacy text.
+    if os.getenv('VERCEL')!='1':
+        return sealed
+    return 'enc:v1:'+base64.b64encode(sealed).decode('ascii')
+
+
+def reveal_name(db,user_id,name):
+    if isinstance(name,bytes):
+        data=name
+    elif os.getenv('VERCEL')=='1' and name.startswith('enc:v1:'):
+        data=base64.b64decode(name[7:],validate=True)
+    else:
+        return name
+    return AESGCM(name_key(db)).decrypt(data[:12],data[12:],user_id.encode()).decode()
+
+
+def upgrade_local_names(db):
+    key=name_key(db)
+    if key is None:
+        return
+    db.execute('CREATE TABLE IF NOT EXISTS account_keys (version INTEGER PRIMARY KEY, verifier BLOB NOT NULL)')
+    verifier=hmac.digest(key,b'saati-local-key-check-v1','sha256')
+    db.execute('INSERT OR IGNORE INTO account_keys VALUES (1,?)',(verifier,))
+    if not hmac.compare_digest(db.execute('SELECT verifier FROM account_keys WHERE version=1').fetchone()[0],verifier):
+        raise RuntimeError('Restore the matching pin-pepper.key for this account database.')
+    rows=db.execute("SELECT id,name FROM accounts WHERE typeof(name)='text' AND name<>''").fetchall()
+    for user_id,name in rows:
+        db.execute('UPDATE accounts SET name=? WHERE id=?',(protect_name(db,user_id,name),user_id))
+
+
 def pin_pepper(data_dir):
-    if os.getenv('VERCEL')=='1' and os.getenv('DATABASE_URL'):
-        secret=os.getenv('SAATI_PIN_SECRET') or os.environ['DATABASE_URL']
-        return hmac.digest(secret.encode(),b'saati-pin-v1','sha256')
+    if os.getenv('VERCEL')=='1':
+        return hosted_key(b'saati-pin-v1')
     path=Path(data_dir)/'pin-pepper.key'
     with PIN_KEY_LOCK:
         try: fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
@@ -77,7 +138,7 @@ def pin_register(db,sid,pin,confirmation,name,data_dir,now=None):
     while True:
         number=''.join(str(secrets.randbelow(10)) for _ in range(8))
         if not db.execute('SELECT 1 FROM pin_accounts WHERE number=?',(number,)).fetchone(): break
-    db.execute('INSERT INTO accounts VALUES(?,?,?)',(user_id,name.strip() or 'Artisan '+number[-4:],now))
+    db.execute('INSERT INTO accounts VALUES(?,?,?)',(user_id,protect_name(db,user_id,name.strip() or 'Artisan '+number[-4:]),now))
     db.execute('INSERT INTO pin_accounts VALUES(?,?,?,?,?,?)',(user_id,number,salt,digest,0,0))
     return create_login(db,sid,user_id,now)
 
@@ -162,8 +223,11 @@ def initialize(db):
 
 def account(db, sid, now=None):
     now = time.time() if now is None else now
-    return db.execute('SELECT accounts.* FROM logins JOIN accounts ON accounts.id=logins.account '
+    row=db.execute('SELECT accounts.* FROM logins JOIN accounts ON accounts.id=logins.account '
                       'WHERE logins.session=? AND logins.expires>?', (sid,now)).fetchone()
+    if row and (isinstance(row['name'],bytes) or os.getenv('VERCEL')=='1'):
+        return {**row,'name':reveal_name(db,row['id'],row['name'])}
+    return row
 
 
 def begin(db, sid, kind, name='', now=None):
@@ -194,7 +258,7 @@ def begin(db, sid, kind, name='', now=None):
                 resident_key=ResidentKeyRequirement.REQUIRED, require_resident_key=True,
                 user_verification=UserVerificationRequirement.REQUIRED))
     db.execute('INSERT OR REPLACE INTO passkey_ceremonies VALUES(?,?,?,?,?,?)',
-               (sid,kind,challenge,user_id,name,now+CEREMONY_SECONDS))
+               (sid,kind,challenge,user_id,protect_name(db,user_id,name),now+CEREMONY_SECONDS))
     return json.loads(options_to_json(options))
 
 

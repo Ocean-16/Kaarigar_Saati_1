@@ -15,6 +15,7 @@
   $('photoInstructions').textContent=w.instructions||'Show the whole product clearly in good light.';
   $('photoChoose').textContent=w.upload||'Choose a photo';$('sendPhoto').textContent=w.enhance||'Enhance photo';
   $('photoApprove').textContent=w.approve||'Use enhanced photos';$('photoKeep').textContent=w.keep||'Keep original instead';
+  $('photoExtrasLabel').textContent=w.extras||'More views';
   $('photoRetake').textContent=w.retake||'Take another photo';$('photoHelp').textContent=w.help||'Hear photo guidance';
   $('photoReview').hidden=!bundle||state.stage!=='photo';
   $('photoStatus').textContent=enhancing?(w.working||'Preparing your product photos…'):'';
@@ -46,6 +47,7 @@
   enhancing=true;if(mode==='voice'&&resumeAfterCamera)voiceOn=true;render();
   const ok=await request('/api/photo/prepare',{image:chosen.split(',')[1]});
   enhancing=false;resetPhoto();render();
+  if(ok&&state.photo_preview)$('photoReview').scrollIntoView({block:'center'});
   if(ok&&state.photo_preview&&state.conversation_mode!=='questions'&&!$('conversation').hidden)window.saatiPhotoGuide?.();
   return ok;
  }
@@ -57,14 +59,13 @@
  }
  async function reject(extra={}){
   if(!state.photo_preview||busy)return false;
-  const ok=await request('/api/photo/reject',{preview_id:state.photo_preview.id,...extra});
-  if(ok){resetPhoto();openCamera();}return ok;
+  return request('/api/photo/reject',{preview_id:state.photo_preview.id,...extra});
  }
  function command(text,extra){
   if(state.conversation_mode==='questions'||state.stage!=='photo'||!state.photo_preview)return null;
   const value=text.trim().toLocaleLowerCase().replace(/[.!?।]+$/,'');
-  if(['yes','approve','confirm','use enhanced photos','हाँ','हां','जी हाँ','হয়','হয়','అవును'].includes(value))return approve('main',extra);
-  if(['keep original','use original','मूल फोटो रखें','मूल फोटो ही रखें','মূল ফটো ৰাখক','అసలు ఫోటో ఉంచండి'].includes(value))return approve('original',extra);
+  if([words().approve,'use enhanced','enhanced','enhanced photo','use enhanced photo','use the enhanced photo','yes','approve','confirm','use enhanced photos','हाँ','हां','जी हाँ','হয়','হয়','అవును'].includes(value))return approve('main',extra);
+  if([words().keep,'original','original photo','use the original','use original photo','use the original photo','keep original','use original','मूल फोटो रखें','मूल फोटो ही रखें','মূল ফটো ৰাখক','అసలు ఫోటో ఉంచండి'].includes(value))return approve('original',extra);
   if(['no','retake','take another photo','नहीं','नही','दोबारा फोटो','दूसरी फोटो लें','दोबारा फोटो लें','নহয়','নহয়','আকৌ ফটো তোলক','আন এখন ফটো তোলক','కాదు','మళ్లీ ఫోటో','మరో ఫోటో తీయండి'].includes(value))return reject(extra);
   return null;
  }

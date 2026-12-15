@@ -29,6 +29,16 @@ class TasksTests(unittest.TestCase):
                 self.assertEqual(s['stage'],'collect:material');self.assertEqual(s['product'],product)
                 self.send(s,'sell a new product');self.assertEqual(s['product'],product)
 
+    def test_previous_sales_opens_catalogue_without_losing_a_draft(self):
+        for text in ('previous sales','show my past sales','check product stats','sales history','Previous products & sales'):
+            with self.subTest(text=text):
+                s=initial()
+                self.send(s,'sell a new product')
+                self.send(s,'Basket')
+                self.send(s,text)
+                self.assertEqual(s.get('_navigate'),'/listings')
+                self.assertEqual(s['product']['name'],'Basket')
+
     def test_real_saved_record_arithmetic_no_fake_sales(self):
         from assistant_tasks import stats
         s=initial()

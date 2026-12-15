@@ -45,3 +45,379 @@ html:lang(hi) h1,html:lang(as) h1,html:lang(te) h1,html:lang(hi) h2,html:lang(as
 #voiceLoginNotice{background:#f7e9df;border:1px solid #e4c9b4;padding:13px;border-radius:7px;color:#89694d;font-size:11px;line-height:1.8}#voiceLogin .consent{display:flex;gap:10px;align-items:flex-start;font-size:11px;line-height:1.7;color:#77735f;margin:17px 0}#voiceLoginConsent{margin-top:3px;flex-shrink:0}#voiceLoginStart{width:100%;min-height:47px;font-size:13px;background:var(--ink)}#voiceLoginChallenge{margin-top:20px;padding-top:20px;border-top:1px dashed #d8d2bc}#voiceLoginCode{font-size:39px;letter-spacing:.12em}#voiceLoginInstructions,#voiceLoginAttempts,#voiceLoginStatus{font-size:12px;line-height:1.8;color:#817253}#voiceLoginChallenge .access-actions button{font-size:12px;min-height:44px}
 
 .demo-shopping input{max-width:100px;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit}.demo-shopping dialog{border:1px solid var(--line);border-radius:18px;padding:24px;max-width:min(90vw,480px);background:#fffdf8}.demo-shopping dialog::backdrop{background:#153d29a6}.demo-shopping dialog button{margin:6px}.demo-shopping dialog form{display:flex;flex-wrap:wrap}
+
+#speechChoice:not([hidden]) {display:flex;align-items:center;gap:.6rem;margin:.6rem 0 1rem;font-size:.95rem;line-height:1.45}
+#browserSpeech {width:1.2rem;height:1.2rem;flex:none;accent-color:var(--green,#235c45)}
+
+.conversation-head{flex-wrap:wrap;gap:8px}
+.conversation-head .conversation-identity{margin-right:auto}
+#hearReply{min-height:44px;font-size:13px}
+#photoReview{scroll-margin-top:20px}
+#photoCompare,.photo-selection{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#photoCompare{margin-bottom:10px}
+#photoCompare img{height:clamp(115px,23dvh,230px);object-fit:contain}
+.photo-selection button{min-width:0;min-height:48px;font-size:15px;padding:10px 6px;line-height:1.4;overflow-wrap:anywhere}
+#photoKeep{background:white;color:#215746;border:2px solid #215746}
+.photo-extras{margin:14px 0}
+.photo-extras summary{cursor:pointer;padding:8px 0;font-weight:600}
+
+.sign-in-question {
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:16px;
+ margin-top:20px;
+}
+.sign-in-question p {margin:0;font-weight:600;line-height:1.45}
+.sign-in-speaker {
+ display:inline-grid;
+ place-items:center;
+ flex:0 0 46px;
+ width:46px;
+ height:46px;
+ padding:0;
+ border:1px solid #b9c5bb;
+ border-radius:50%;
+ background:#f1f4ed;
+ color:var(--green,#245848);
+}
+.sign-in-speaker[aria-pressed="true"] {background:#245848;color:white;border-color:#245848}
+#signInChoiceStatus:empty {display:none}
+
+.auth-methods #choosePin[data-voice-fallback="true"] {
+ border:2px solid var(--green,#245848);
+ color:var(--green,#245848);
+ font-weight:700;
+}
+
+/* Keep the account, conversation, and photo actions within reach on phones. */
+@media (max-width: 600px) {
+  body.account-pending .entry-shell {
+    padding: 10px max(8px, env(safe-area-inset-right)) 24px
+      max(8px, env(safe-area-inset-left));
+    gap: 0 !important;
+  }
+
+  body.account-pending .entry-art { display: none; }
+
+  body.account-pending #accountGate {
+    margin: 0;
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  #accountGate .auth-topline {
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+  }
+
+  #accountGate .auth-topline label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 14px;
+  }
+
+  #accountGate select,
+  #accountGate input:not([type="checkbox"]),
+  #accessGate select,
+  #accessGate input:not([type="checkbox"]) {
+    min-height: 46px;
+    font-size: 16px;
+  }
+
+  #accountGate #accountTitle {
+    margin: 8px 0 12px;
+    font-size: clamp(25px, 7vw, 36px);
+    line-height: 1.15;
+  }
+
+  #accountGate .sign-in-question p { display: none; }
+
+  #accountGate .sign-in-question {
+    margin: 0 0 8px;
+    justify-content: flex-end;
+  }
+
+  #accountGate .auth-methods {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 8px 0 14px;
+  }
+
+  #accountGate .auth-methods button {
+    min-height: 48px;
+    padding: 8px;
+    font-size: 14px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  #accountGate #voiceLogin label,
+  #accountGate #pinForm label:not(.consent) {
+    display: grid;
+    width: 100%;
+    gap: 5px;
+    margin-bottom: 12px;
+    font-size: 14px;
+  }
+
+  #accountGate #voiceLogin input,
+  #accountGate #pinForm input:not([type="checkbox"]) {
+    width: 100%;
+    min-width: 0;
+  }
+
+  #accountGate #voiceLoginCode {
+    margin: 10px 0;
+    padding: 9px 5px;
+    font-size: clamp(28px, 9vw, 44px);
+    letter-spacing: .14em;
+  }
+
+  #accountGate :is(#signInVoiceNotice, #voiceLoginInstructions, #voiceLoginStatus, #accountMessage),
+  #accountGate #pinForm .note {
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  #accountGate #signInVoiceNotice:empty,
+  #accountGate #voiceLoginStatus:empty { display: none; }
+
+  #accountGate #pinForm .access-actions button {
+    min-height: 46px;
+    font-size: 14px;
+  }
+
+  .layout {
+    padding-inline: max(7px, env(safe-area-inset-left)) max(7px, env(safe-area-inset-right));
+  }
+
+  .studio-heading p,
+  .studio-heading .language-start,
+  .studio-market-link small { font-size: 13px; }
+
+  .studio-tasks .studio-task button,
+  .studio-start .choices button { line-height: 1.25; }
+
+  .conversation { border-radius: 16px; }
+
+  .conversation-head {
+    padding: 9px 11px;
+    column-gap: 6px;
+  }
+
+  .conversation-head .conversation-identity {
+    flex: 1 0 105px;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .conversation-head h2 { font-size: 21px; }
+
+  .conversation-head :is(#hearReply, #switchMode) {
+    min-height: 44px;
+    padding: 6px 9px;
+    font-size: 13px;
+    line-height: 1.25;
+    color: var(--ink);
+  }
+
+  .conversation .messages {
+    height: clamp(185px, 41dvh, 370px);
+    min-height: 0;
+    padding: 12px 10px;
+  }
+
+  .conversation .bubble {
+    max-width: 94%;
+    padding: 9px 12px;
+    font-size: 15px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+
+  #composer {
+    padding: 8px 8px max(8px, env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+
+  #composer #message {
+    min-width: 0;
+    min-height: 46px;
+    padding: 9px;
+    font-size: 16px;
+  }
+
+  #composer #mic,
+  #composer #home,
+  #composer #send {
+    flex: 0 0 auto;
+    min-width: 44px;
+    min-height: 46px;
+    padding: 7px;
+    font-size: 13px;
+  }
+
+  #composer #mic { width: 46px; }
+
+  .conversation :is(.quick, .photo-box, .voice-controls) button {
+    min-height: 44px;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+
+  .voice-controls select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .photo-box { margin-inline: 8px; }
+
+  #photoCompare img { height: clamp(135px, 25dvh, 225px); }
+
+  .photo-review-details :is(input, textarea) {
+    width: 100%;
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .photo-selection button {
+    min-height: 48px;
+    font-size: 14px;
+  }
+
+  #listingPage:not([hidden]) + .layout .conversation { overflow: visible; }
+}
+
+@media (max-width: 600px) and (max-height: 540px) {
+  .conversation .messages { height: max(115px, 32dvh); }
+}
+
+@media (max-width: 600px) {
+  .studio-welcome:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .studio-heading { margin: 0; }
+  .studio-heading .language-start { margin-top: 10px; }
+  #speechChoice:not([hidden]) { margin: 0; font-size: 13px; }
+  .studio-tasks { order: 1; margin: 0; gap: 8px; }
+  .studio-start { order: 2; margin: 0; }
+  .studio-market-link { order: 3; margin: 0; }
+  .studio-banner { order: 4; margin: 0; }
+  .studio-demo { order: 5; }
+
+  .studio-tasks .studio-task {
+    grid-template-columns: 90px minmax(0, 1fr);
+    min-height: 100px;
+  }
+
+  .studio-tasks .feature-photo { min-height: 100px; }
+
+  .studio-tasks .studio-task button {
+    min-height: 100px;
+    padding: 12px 28px 33px 12px;
+    font-size: 16px;
+    line-height: 1.24;
+  }
+
+  .studio-tasks .studio-task .task-note {
+    left: 102px;
+    right: 15px;
+    bottom: 9px;
+    font-size: 11px;
+    line-height: 1.25;
+  }
+
+  .studio-tasks .studio-task .task-arrow { right: 8px; }
+
+  .studio-banner {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .studio-banner > div:first-child { padding: 18px; }
+  .studio-banner h2 { max-width: 24ch; margin: 8px 0; }
+  .studio-banner p { max-width: none; font-size: 13px; }
+  .studio-banner-art.potter-art { min-height: 0; aspect-ratio: 16 / 7; }
+  .studio-banner-art.potter-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 50%;
+    transform: none;
+  }
+
+  .studio-banner-art.potter-art > .potter-caption { display: none; }
+  .conversation .messages { height: clamp(140px, 33dvh, 310px); }
+
+  .layout #sidebar:has(#details:empty):has(#savedPhoto[hidden]) {
+    padding: 12px 14px;
+  }
+
+  .layout #sidebar:has(#details:empty):has(#savedPhoto[hidden]) :is(.eyebrow, #step, .note) {
+    display: none;
+  }
+
+  .layout #sidebar:has(#details:empty):has(#savedPhoto[hidden]) .studioLink {
+    min-height: 44px;
+    padding: 10px 0;
+  }
+}
+
+@media (max-width: 600px) {
+  #accountGate #authMethods {
+    position: relative;
+    margin-bottom: 12px;
+  }
+
+  #accountGate #accountTitle:has(+ #authMethods .sign-in-speaker:not([hidden])) {
+    padding-right: 54px;
+  }
+
+  #accountGate .sign-in-question {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 9px);
+    margin: 0;
+  }
+
+  #accountGate .sign-in-question:has(.sign-in-speaker[hidden]) { display: none; }
+  #accountGate #authMethods > .note { margin: 0; }
+  #accountGate .auth-methods { margin-bottom: 10px; }
+
+  .studio-heading { padding-inline: 4px; }
+
+  .conversation-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .conversation-head .conversation-identity { width: 100%; }
+  .conversation-head :is(#hearReply, #switchMode) { max-width: 100%; }
+
+  #photoBox {
+    margin-inline: 6px;
+    padding: 8px;
+  }
+
+  .listing.product-page,
+  .listing.catalog-page {
+    padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+  }
+}
+
+@media (max-width: 360px) {
+  .conversation-head {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .conversation-head .conversation-identity {
+    grid-column: 1 / -1;
+  }
+}

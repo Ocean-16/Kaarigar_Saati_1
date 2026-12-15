@@ -16,6 +16,29 @@ class PINTests(unittest.TestCase):
         row=self.db.execute('SELECT * FROM pin_accounts WHERE account=?',(owner,)).fetchone()
         return sid,owner,row
 
+    def test_local_upgrade_and_sign_in_after_reopen(self):
+        from contextlib import closing
+        path=os.path.join(self.folder.name,'saati.db')
+        def connect():
+            db=sqlite3.connect(path)
+            db.row_factory=sqlite3.Row
+            return db
+        with closing(connect()) as db, db:
+            accounts.initialize(db)
+            sid,owner=accounts.pin_register(db,'browser','0123','0123','करिगर',self.folder.name,now=1000)
+            number=db.execute('SELECT number FROM pin_accounts').fetchone()[0]
+            self.assertIsInstance(db.execute('SELECT name FROM accounts').fetchone()[0],bytes)
+            db.execute('UPDATE accounts SET name=?',('Legacy name',))
+            accounts.upgrade_local_names(db)
+            sealed=db.execute('SELECT name FROM accounts').fetchone()[0]
+            self.assertIsInstance(sealed,bytes)
+            self.assertNotIn(b'Legacy name',sealed)
+        with closing(connect()) as db, db:
+            accounts.upgrade_local_names(db)
+            self.assertEqual(db.execute('SELECT name FROM accounts').fetchone()[0],sealed)
+            new,_=accounts.pin_login(db,'other',number,'0123',self.folder.name,'localhost',now=5000)
+            self.assertEqual(accounts.account(db,new,5001)['name'],'Legacy name')
+
     def test_old_access_grants_migrate_without_changing_their_meaning(self):
         import sqlite3
         db=sqlite3.connect(':memory:')

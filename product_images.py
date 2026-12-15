@@ -25,6 +25,12 @@ def cutout_session(root):
 
 
 def background_mask(image):
+    if not (model_root()/'manifest.json').is_file():
+        from enhance import foreground
+        mask=foreground(image)
+        if mask is None:
+            raise PhotoQualityError('Place the item on a plain background.','background')
+        return mask
     # IS-Net's RGB/max-value, mean=.5, 1024-square inference contract follows
     # rembg's DisSession/BaseSession (MIT; see THIRD_PARTY_NOTICES.md).
     # Direct ONNX inference avoids importing unused matting/JIT dependencies.
@@ -112,7 +118,14 @@ def prepare(encoded,folder,mask_function=None):
     try:
         source=read_photo(encoded);rgb=source.convert('RGB');warnings=[]
         alpha=source.getchannel('A')
-        mask=alpha if alpha.getextrema()[0]<250 else (mask_function or background_mask)(rgb)
+        provider='isnet-server'
+        if alpha.getextrema()[0]<250:
+            mask=alpha
+        elif mask_function:
+            mask=mask_function(rgb)
+        else:
+            mask=background_mask(rgb)
+            if not (model_root()/'manifest.json').is_file():provider='u2netp-server'
         if mask.size!=source.size:mask=mask.resize(source.size,Image.Resampling.LANCZOS)
         mask=mask.convert('L');solid=mask.point(lambda value:255 if value>=128 else 0);box=solid.getbbox()
         coverage=ImageStat.Stat(solid).mean[0]/255
@@ -143,7 +156,7 @@ def prepare(encoded,folder,mask_function=None):
             else:image.save(folder/name,'PNG',exif=b'',icc_profile=None)
         return {'id':uuid.uuid4().hex,'files':files,'warnings':warnings,'width':2000,'height':2000,
                 'source_width':source.width,'source_height':source.height,'brightness_factor':round(brightness,3),
-                'provider':'isnet-server','views':['main','presentation','detail'],
+                'provider':provider,'views':['main','presentation','detail'],
                 'new_angle_generated':False,'product_details_generated':False}
     except Exception:
         discard({'files':files},folder);raise

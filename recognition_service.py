@@ -1,6 +1,7 @@
 """Local speech recognition for code recordings; no hosted speech API."""
 import os
 import threading
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -15,6 +16,10 @@ def root():
 def whisper_model(name):
     import whisper
     path=root()/'whisper'/(name+'.pt')
+    # setup_voice.py installs the multilingual base model. Prefer a
+    # language-specific upgrade when present, otherwise use the installed model.
+    if not path.is_file():
+        path=root()/'whisper'/'base.pt'
     if not path.is_file(): raise RuntimeError('Local recognition model is missing.')
     return whisper.load_model(str(path),device='cpu')
 
@@ -37,7 +42,10 @@ def indic_transcript(samples,max_chars=200):
 
 def whisper_transcript(samples,code):
     model=whisper_model('base.en' if code=='en' else 'small')
-    vocabulary='Digits: zero one two three four five six seven eight nine.' if code=='en' else 'मेरा कोड है। अंक: शून्य जीरो एक दो तीन चार पाँच छह सात आठ नौ।'
+    from access import DIGIT_WORDS
+    locale=code+'-IN'
+    label={'en':'Digits','hi':'अंक','te':'అంకెలు'}[code]
+    vocabulary=label+': '+', '.join(DIGIT_WORDS[locale])+'.'
     result=model.transcribe(samples,language=code,task='transcribe',fp16=False,
         temperature=0,condition_on_previous_text=False,beam_size=1 if code=='en' else 5,
         initial_prompt=vocabulary,verbose=None)
@@ -59,16 +67,40 @@ def hindi_transcript(samples):
 
 def message_transcript(samples,code):
     """Ordinary speech: no digit prompt, code parser or challenge input."""
-    if code in ('hi','as','te'):
+    if code in ('hi','as','te') and (code!='te' or (root()/'asr'/'model-asr.fp16.ts').is_file()):
         try:
             primary=indic_transcript(samples,max_chars=4000)
             if primary or code!='hi':return primary
         except Exception:
             if code!='hi':raise
     model=whisper_model('base.en' if code=='en' else 'small')
-    result=model.transcribe(samples,language=code,task='transcribe',fp16=False,
-        temperature=0,condition_on_previous_text=False,beam_size=1 if code=='en' else 5,verbose=None)
-    return result.get('text','').strip()[:4000]
+    options=dict(task='transcribe',fp16=False,temperature=0,condition_on_previous_text=False,
+                 beam_size=1 if code=='en' else 5,verbose=None)
+    if code=='hi':
+        options['initial_prompt']='नमस्ते, मैं साथी हूँ। आप किस भाषा में बात करना चाहते हैं? हिंदी, तेलुगु, असमिया या अंग्रेज़ी?'
+    result=model.transcribe(samples,language=code,**options)
+    text=result.get('text','').strip()[:4000]
+    if code=='hi' and re.fullmatch(r'(?:मिरे|मेरे|मेरी|मेरा) .{1,35}दि[खक].{0,8}',text):
+        # A short possessive request ending with "show" can be garbled by base.
+        # Never use this retry to fill a field or confirm an operation.
+        from voice_actions import match
+        if not match(text):
+            retry=model.transcribe(samples,language='hi',**{**options,'beam_size':3,
+                'initial_prompt':'नमस्ते, साथी! हिंदी, तेलुगु, अंग्रेज़ी और असमिया में बात करो। मेरे उत्पाद दिखाओ।'})
+            candidate=retry.get('text','').strip()
+            if match(candidate)=='listings':
+                return candidate
+    if code=='te' and text:
+        # The small multilingual model can emit unrelated scripts for Telugu.
+        # Only accept a second decoding for an explicit language command.
+        if re.search(r'[\u0600-\u06ff\u0b80-\u0bff]',text) or re.search(r'(.{2,12})\1{4,}',text):
+            from voice_actions import requested_language
+            retry=model.transcribe(samples,language='en',task='transcribe',fp16=False,
+                  temperature=0,beam_size=3,condition_on_previous_text=False,sample_len=40,
+                  initial_prompt='Telugulo, Hindilo, Englishlo. Meeru ye bhashalo matladali anukuntunnaru?')
+            candidate=retry.get('text','').strip()
+            return candidate if requested_language(candidate) else ''
+    return text
 
 
 def transcribe(encoded,language,*,purpose='code'):
@@ -90,7 +122,18 @@ def transcribe(encoded,language,*,purpose='code'):
         if purpose=='message':return message_transcript(samples,code)
         if code=='as' or (code=='te' and (root()/'asr'/'model-asr.fp16.ts').is_file()):
             return indic_transcript(samples)
-        if code=='hi':return hindi_transcript(samples)
+        if code=='hi':
+            from access import normalize_digits
+            text=hindi_transcript(samples)
+            if normalize_digits(text) is not None:
+                return text
+            # Try a single translated read only when the native transcript
+            # could not parse as four digits. Neither pass gets the challenge.
+            result=whisper_model('small').transcribe(samples,language='hi',task='translate',
+                fp16=False,temperature=0,condition_on_previous_text=False,beam_size=5,
+                sample_len=24,verbose=None)
+            translated=result.get('text','').strip()
+            return translated if normalize_digits(translated) is not None else text
         # The actual expected code is never given to the recognizer.
         return whisper_transcript(samples,code)
     finally:LOCK.release()

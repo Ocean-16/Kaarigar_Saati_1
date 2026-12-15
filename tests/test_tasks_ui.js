@@ -9,9 +9,11 @@ class Element{
  for(const locale of Object.keys(packs)){
   const elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,new Element(id));return elements.get(id)};
   const tasks=['taskStats','taskSell','taskOther'].map((id,i)=>{const node=get(id);node.dataset.task=['check product stats','sell a new product','other questions'][i];return node});
-  const doc={getElementById:get,createElement:()=>new Element(),createTextNode:t=>t,hidden:false,addEventListener(){},querySelectorAll:selector=>selector==='[data-task]'?tasks:[],querySelector:selector=>get(selector)};
+  const quick=['quickStats','quickListings'].map(id=>get(id));
+  const destinations=[];
+  const doc={getElementById:get,createElement:()=>new Element(),createTextNode:t=>t,hidden:false,addEventListener(){},querySelectorAll:selector=>selector==='[data-task]'?tasks:selector==='[data-msg]'?quick:[],querySelector:selector=>get(selector)};
   const calls=[],base={stage:'chat',product:{},history:[],revision:0,language:locale};
-  const win={saatiAccess:Promise.resolve(locale),addEventListener(){},location:{pathname:'/'}};
+  const win={saatiAccess:Promise.resolve(locale),addEventListener(){},location:{pathname:'/',assign:path=>destinations.push(path)}};
   const fetch=async(path,options)=>{
    if(path==='/task-copy.json')return{ok:true,json:async()=>packs};
    if(path==='/api/state')return{ok:true,json:async()=>base};
@@ -26,10 +28,17 @@ class Element{
   for(let i=0;i<tasks.length;i++){
    assert.equal(tasks[i].textContent,packs[locale][['stats_label','sell_label','other_label'][i]]);
    await tasks[i].onclick();
+   if(i===0){
+    for(const shortcut of quick)await shortcut.onclick();
+    assert.deepEqual(destinations,['/listings','/listings','/listings']);
+    assert.equal(calls.length,0);
+    assert.equal(get('welcome').hidden,false);
+    continue;
+   }
    assert.equal(calls.at(-1).message,tasks[i].dataset.task);assert.equal(calls.at(-1).language,locale);
    assert.equal(get('conversation').hidden,false);assert.equal(get('welcome').hidden,true);
   }
-  assert.equal(calls.length,3,'Each task click sends exactly one request');
+  assert.equal(calls.length,2,'Only conversational tasks send chat requests');
   for(const next of Object.keys(packs)){get('startLanguage').value=next;get('startLanguage').onchange();assert.equal(get('taskSell').textContent,packs[next].sell_label);assert.equal(get('voiceLanguage').value,next);}
 
  }

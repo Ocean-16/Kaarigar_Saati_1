@@ -12,6 +12,31 @@ class NaturalActionTests(unittest.TestCase):
     def send(self,text):return handle(self.s,text,self.ai,'test',self.listings,[{'name':'Basket','quantity':2,'total':800}],lambda _:self.fail('No publication expected'))
     def draft(self,stage='final_confirm'):
         self.s.update(stage=stage,product={'name':'Basket','material':'Bamboo','story':'Family craft','cost':200,'quantity':2,'category':'Basket','photo':'p.jpg','price':500},approval_voice=True,approval_language='en-IN')
+    def test_switch_language_during_intake_without_using_credits(self):
+        from voice_actions import LANGUAGE_CHOICES, requested_language
+        from engine import LANGUAGES
+        self.assertEqual(set(LANGUAGE_CHOICES),LANGUAGES)
+        self.draft('collect:story')
+        before=copy.deepcopy(self.s['product'])
+        cases={'Can I talk to you in Telugu?':'te-IN','हिंदी में बात करो':'hi-IN',
+               'क्या हम तेलुगु में बात कर सकते हैं?':'te-IN','తెలుగులో మాట్లాడండి':'te-IN',
+               'హిందీలో మాట్లాడండి':'hi-IN','অসমীয়াত কথা পাতক':'as-IN',
+               'বাংলায় কথা বলুন':'bn-IN','தமிழில் பேசுங்கள்':'ta-IN',
+               'ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ':'kn-IN','मराठीत बोला':'mr-IN','ગુજરાતીમાં વાત કરો':'gu-IN',
+               'ਪੰਜਾਬੀ ਵਿੱਚ ਗੱਲ ਕਰੋ':'pa-IN','اردو میں بات کریں':'ur-IN','മലയാളത്തിൽ സംസാരിക്കൂ':'ml-IN',
+               'नेपालीमा बोल्नुहोस्':'ne-IN','Telugulo, Matladandi.':'te-IN','Hindilo matladandi.':'hi-IN'}
+        for phrase,locale in cases.items():
+            with self.subTest(phrase=phrase):
+                reply=self.send(phrase)
+                self.assertEqual(self.s['language'],locale)
+                self.assertEqual(self.s['stage'],'collect:story')
+                self.assertEqual(self.s['product'],before)
+                self.assertEqual(present(self.s,'collect:story',reply,self.ai,'test',self.s.pop('_event')),
+                                 (LANGUAGE_CHOICES[locale][1],None,locale,False))
+        for phrase in ['Telugu saree','Do not switch to Hindi','Can you translate my listing into Tamil?', 'हिंदी किताब']:
+            self.assertIsNone(requested_language(phrase))
+        self.ai.structured.assert_not_called()
+
     def test_natural_aliases_in_four_languages_and_hinglish(self):
         cases={'repeat':['Could you please repeat that?','I did not understand','दोबारा बोलिए','phir se bolo','আকৌ কওক','మళ్లీ చెప్పండి'],
         'slower':['Speak a little slower','धीरे बोलिए','slow bolo','লাহে লাহে কওক','నెమ్మదిగా మాట్లాడండి'],

@@ -51,6 +51,17 @@ class VoiceOnlyTests(unittest.TestCase):
         self.assertFalse(self.verify(c,ch,score=.1,similarity=1,transcript=ch['code']).json()['authenticated'])
         self.assertFalse(self.verify(c,ch,score=.99,spoken='wrong digits').json()['authenticated'])
         self.assertEqual(c.get(self.base+'/api/state').status_code,401)
+    def test_unclear_digits_allow_retry_without_spending_an_attempt(self):
+        c,number,_=self.enrolled()
+        challenge=self.start(c,number)
+        response=self.verify(c,challenge,spoken='one two')
+        self.assertEqual(response.status_code,422)
+        self.assertEqual(response.json()['reason'],'unclear_digits')
+        with self.app.connect() as db:
+            row=db.execute('SELECT scope FROM voice_signins WHERE session=?',(c.cookies.get('saati'),)).fetchone()
+            self.assertIsNone(db.execute('SELECT attempts FROM voice_signin_limits WHERE scope=?',(row['scope'],)).fetchone())
+        self.assertEqual(c.get(self.base+'/api/state').status_code,401)
+
     def test_three_failures_persist_across_challenges_and_pin_recovery_works(self):
         c,number,_=self.enrolled();ch=self.start(c,number)
         for n in range(3):self.assertEqual(self.verify(c,ch,score=.1).json()['attempts_remaining'],2-n)

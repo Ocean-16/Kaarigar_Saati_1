@@ -119,6 +119,10 @@ def enroll(recordings,account,notice=NOTICE):
     finally: LOCK.release()
 
 
+class InsufficientSpeech(ValueError):
+    """The recording did not contain enough speech to compare voices."""
+
+
 def assess(encoded,stored):
     from voice_research.authenticity.speaker import verify_speaker
     from voice_research.authenticity.models import SileroVAD
@@ -126,7 +130,7 @@ def assess(encoded,stored):
     try:
         samples,rate=decode(encoded)
         if (SileroVAD().analyze(samples,rate).speech_duration_seconds or 0)<1.5:
-            raise ValueError('Please speak clearly for at least three seconds.')
+            raise InsufficientSpeech('Please speak clearly for at least three seconds.')
         result=verify_speaker(samples,rate,stored,subject_id=stored.subject_id)
         return {'status':result.status,'similarity':result.score,'authenticated_by_voice':False,
                 'message':'Experimental voice similarity; no validated match threshold. Your PIN or registered account credential protects access.'}

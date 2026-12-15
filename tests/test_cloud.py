@@ -41,7 +41,7 @@ class CloudCompatibility(unittest.TestCase):
             self.assertEqual(client.get('/',base_url='https://wrong.test').status_code,421)
 
     def test_hosted_profile_key_survives_worker_temp_directories(self):
-        with patch.dict(os.environ,{'VERCEL':'1','DATABASE_URL':'postgresql://fixture','SAATI_PIN_SECRET':'fixture-secret'}),tempfile.TemporaryDirectory() as a,tempfile.TemporaryDirectory() as b:
+        with patch.dict(os.environ,{'VERCEL':'1','DATABASE_URL':'postgresql://fixture','SAATI_PIN_SECRET':'fixture-secret-'+'x'*32}),tempfile.TemporaryDirectory() as a,tempfile.TemporaryDirectory() as b:
             encrypted=speaker_service.encrypt({'fixture':'no-biometric-data'},'account',a)
             from cryptography.hazmat.primitives.ciphers.aead import AESGCM
             self.assertEqual(json.loads(AESGCM(speaker_service.key(b)).decrypt(encrypted[:12],encrypted[12:],b'account')),{'fixture':'no-biometric-data'})

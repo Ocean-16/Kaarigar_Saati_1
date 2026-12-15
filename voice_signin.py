@@ -93,10 +93,17 @@ def handle(handler,path,connect,lock,data_dir):
                 return handler.send(200,fail(db,row,time.time()))
         from recognition_service import transcribe
         transcript=transcribe(encoded,body['language'])  # challenge text is never supplied to STT
-        if not isinstance(transcript,str) or not transcript.strip():raise ValueError('No clear speech. Record again; no attempt was used.')
-        assessment=speaker_service.assess(encoded,stored)
+        digits=access.normalize_digits(transcript)
+        if digits is None:
+            return handler.send(422,{'authenticated':False,'reason':'unclear_digits',
+                                     'error':'I couldn’t recognize all four digits. No attempt was used.'})
+        try:
+            assessment=speaker_service.assess(encoded,stored)
+        except speaker_service.InsufficientSpeech:
+            return handler.send(422,{'authenticated':False,'reason':'too_short',
+                                     'error':'The recording had too little speech to compare voices. No attempt was used.'})
         score=assessment.get('similarity');cutoff=threshold()
-        matched=access.normalize_digits(transcript)==row['code'] and isinstance(score,(int,float)) and not isinstance(score,bool) and math.isfinite(score) and score>=cutoff
+        matched=digits==row['code'] and isinstance(score,(int,float)) and not isinstance(score,bool) and math.isfinite(score) and score>=cutoff
         with lock,connect() as db:
             latest=db.execute('SELECT * FROM voice_signins WHERE session=?',(sid,)).fetchone()
             active=speaker_service.profile(db,row['account'],data_dir)

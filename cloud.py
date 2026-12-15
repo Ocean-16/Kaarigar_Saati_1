@@ -21,6 +21,9 @@ class Postgres:
     def __init__(self, conn):
         self.conn = conn
 
+    def rollback(self):
+        self.conn.rollback()
+
     def commit(self):
         self.conn.commit()
 
@@ -61,7 +64,7 @@ def postgres():
         yield Postgres(conn)
 
 
-def make_app(handler, initialize, *, app=None, public_files=()):
+def make_app(handler, initialize, *, app=None, public_files=(), hosted=True):
     if app is None:
         app = Flask(__name__,static_folder=None)
     app.config['MAX_CONTENT_LENGTH'] = 4_400_000
@@ -91,15 +94,22 @@ def make_app(handler, initialize, *, app=None, public_files=()):
         from urllib.parse import urlsplit
         if request.host != urlsplit(origin()).netloc:
             return 'Open Saati at its configured address.',421
-        if request.method=='POST' and (path.startswith('api/speaker/') or path in ('api/access/recording','api/voice-login/verify','api/transcribe')):
+        if hosted and request.method=='POST' and (path.startswith('api/speaker/') or path in ('api/access/recording','api/voice-login/verify','api/transcribe')):
             return {'error':'Speech and speaker models are unavailable on this hosted demo. Use PIN sign-in or typed chat. No voice trial was used.'},503
         # The public shell must still load when storage is unavailable.
         if request.method == 'POST' or (request.path not in public_files and not path.startswith('assets/')):
             try:
                 initialize()
             except Exception as exc:
-                app.logger.error('Storage initialization failed (%s)', type(exc).__name__)
-                return {'error':'We could not open your saved data. Please try again shortly.'},503
+                reason = type(exc).__name__
+                if not os.getenv('DATABASE_URL','').strip():
+                    reason='missing DATABASE_URL'
+                elif len(os.getenv('SAATI_PIN_SECRET','').strip())<32:
+                    reason='missing or short SAATI_PIN_SECRET'
+                elif isinstance(exc,RuntimeError) and str(exc)=='Account key mismatch':
+                    reason='SAATI_PIN_SECRET does not match this database'
+                app.logger.error('Storage initialization failed (%s)', reason)
+                return {'error':'Sign-in is unavailable. We could not open the account database. Please try again later.'},503
         job = WebRequest()
         if request.method=='POST':
             job.do_POST()

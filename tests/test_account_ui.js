@@ -22,7 +22,7 @@ async function setup(reject=false,remembered='',alreadySignedIn=false,deviceMode
     Uint8Array,AbortSignal,Date,Blob,FileReader:class{},atob,btoa,clearTimeout,setTimeout};
   vm.createContext(ctx);vm.runInContext(fs.readFileSync('static/account.js','utf8'),ctx);
   let continued=false;window.saatiAccountReady.then(()=>continued=true);
-  await flush();return {$,calls,stored,get continued(){return continued}};
+  await flush();return {$,window,calls,stored,get continued(){return continued}};
 }
 (async()=>{
   const localized=await setup();
@@ -58,11 +58,20 @@ async function setup(reject=false,remembered='',alreadySignedIn=false,deviceMode
   assert.equal(rejected.calls.at(-1).body.number,'87654321');
   for(const locale of ['en-IN','hi-IN','as-IN','te-IN']){
     const voice=await setup(false,'87654321');voice.$('accountLanguage').value=locale;voice.$('accountLanguage').onchange();
-    voice.$('chooseVoice').onclick();assert.equal(voice.$('pinForm').hidden,true);assert.equal(voice.$('voiceLogin').hidden,false);
+    let introductions=0;
+    voice.window.saatiVoiceLogin={cancel(){},render(){},schedule(){introductions++;}};
+    voice.$('chooseVoice').onclick();assert.equal(introductions,1);assert.equal(voice.$('pinForm').hidden,true);assert.equal(voice.$('voiceLogin').hidden,false);
     assert.equal(voice.$('voiceAccountNumber').value,'87654321');
     assert.equal(voice.calls.filter(x=>x.path==='/api/account/pin').length,0);
     voice.$('choosePin').onclick();assert.equal(voice.$('pinForm').hidden,false);assert.equal(voice.$('voiceLogin').hidden,true);
   }
+  const fallback=await setup(false,'');
+  assert.equal(fallback.$('voiceLogin').hidden,false);
+  fallback.$('voiceAccountNumber').value='१२३४५६७८';
+  fallback.$('choosePin').onclick();
+  assert.equal(fallback.$('accountNumber').value,'12345678','carry the account number to PIN sign-in');
+  assert.equal(fallback.$('pinNumberRow').hidden,false);
+  assert.equal(fallback.$('pinConfirmRow').hidden,true);
   assert.ok(!fs.readFileSync('static/account.js','utf8').includes('navigator.credentials'));
   console.log('PASS: PIN or experimental voice-only choices; existing session skips sign-in/profile screens; voice profile opens only on request; PIN validation/privacy and consent remain intact');
 })().catch(error=>{console.error(error);process.exitCode=1});

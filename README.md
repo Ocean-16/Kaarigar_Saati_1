@@ -9,6 +9,12 @@ number for next time; the PIN is cleared from the form after submission and is
 never saved in browser storage or spoken. Keep the number for use on another
 device. Display names are optional and are not account identifiers.
 
+The last language chosen by voice or menu is saved as `saati-language` in
+browser local storage. The sign-in screen restores it before authentication.
+It is shared across accounts using this browser profile at the same address
+and port. Clearing site data removes it. With storage disabled the selection
+still works for the current page.
+
 This is a local prototype: a four-digit PIN has only 10,000 possibilities, and
 unvalidated voice comparison does not turn it into strong account authentication.
 Do not use this setup for real seller accounts, payments or sensitive records.
@@ -16,7 +22,7 @@ For production, use stronger account authentication and an evaluated recovery
 process. There is no voice-based PIN reset or forgotten-PIN bypass.
 
 The server stores a unique salt and scrypt hash protected by a separate HMAC
-server secret. Scrypt uses N=2^17, r=8, p=1. The server secret is a mode-0600 file
+server secret. Scrypt uses N=2^17, r=8, p=1. For local runs the server secret is a mode-0600 file
 outside the account database under the ignored data directory. This protects
 against a database-only disclosure, not a compromised server. Three wrong PIN
 attempts lock that account's sign-in for 15 minutes across cookies and IP changes.
@@ -24,6 +30,13 @@ Thirty failed sign-ins per client IP in 15 minutes trigger an additional limit.
 Successful login rotates the HttpOnly, SameSite=Strict session cookie; HTTPS
 adds Secure. Use HTTPS when hosting and set the exact `SAATI_ORIGIN`. For this
 checkout, use **http://localhost:8001/**. Sessions expire after 30 minutes.
+
+Localhost saves accounts in `data/saati.db` across restarts. At startup Saati
+encrypts existing local display names with AES-256-GCM using a key derived from
+`data/pin-pepper.key`. Back up the data folder securely with the server stopped.
+Keep the matching key and database together when restoring, and keep both out
+of Git. Anyone with both files can recover the names. Other SQLite columns
+and photos are not encrypted by this feature.
 
 After PIN sign-in, the artisan can consent to local speaker research and record
 three different 3–15 second clips. The reused WeSpeaker/Silero adapters validate
@@ -85,7 +98,7 @@ node tests/test_voice_ui.js
 
 PIN tests cover hashing/salts, leading zeros, confirmation, lockouts across new
 cookies, session rotation and account record ownership. UI tests ensure the PIN
-is cleared and only the public account number is remembered. The previous
+is cleared and the public account number and language are remembered. The previous
 WebAuthn server adapter and signature tests remain for compatibility; the current
 UI does not call it. Actual speaker processing was also tested on generated
 synthetic audio; this is not a human speaker accuracy or spoof benchmark. Human
@@ -98,8 +111,10 @@ previous products/sales, selling a new product, and other questions as it introd
 each option. Separate Chat and Speak controls select the input mode. Entering Chat
 explains the conversation and highlights the microphone. Hear guidance repeats it;
 Stop guidance stops it.
-English, Hindi, Assamese and Telugu guidance use shared server-generated audio
-from `/api/speech`, rather than installed device voices. Changing the welcome
+Guidance uses `/api/speech`. With no MMS manifest, the local macOS server
+uses installed Aman, Lekha and Geeta voices for English, Hindi and Telugu.
+Assamese guidance requires the corresponding MMS model. Chat reads replies
+aloud without opening the microphone. Hear reply repeats the last message. Changing the welcome
 language restarts the guidance. Browsers may require tapping Hear guidance once
 before allowing audio. This feature does not request microphone access.
 
@@ -308,18 +323,21 @@ speech providers, Lyzr calls or search calls were used for this fix.
 
 ## Conversation microphone repair
 
-The conversation screen now records real audio with `MediaRecorder`, matching
-the supported browser recording formats used by the code check. It does not
-require browser `SpeechRecognition` or a browser-specific recognition language.
-Tap the microphone to record, speak, then tap it again to stop and send. A
-recording also stops and submits once after 15 seconds. Pause, changing language,
-switching to Chat, or hiding the page discards a pending recording/transcript.
-The microphone shows a stop indicator during recording and is disabled while
-transcription is pending; Pause remains available.
+Tap **Talk to Saathi** or the microphone and speak. Saathi sends a finished
+sentence automatically and listens again after its spoken reply. Supported
+browsers use speech recognition by default and may send audio to their speech
+provider. Uncheck the browser speech option on the home screen to use local
+transcription on localhost. This preference is remembered on this browser.
+
+The local recorder uses MediaRecorder and Web Audio to send after about 1.5
+seconds of quiet following speech. A second tap ends the recording early.
+The 15-second timeout still works if pause detection is unavailable. Pause,
+switching to chat, changing language or hiding the page cancels the recording.
+The local installer provides multilingual Whisper `base.pt` for English, Hindi
+and Telugu. Local Assamese recognition requires the regional ASR model.
 
 `POST /api/transcribe` accepts `recording` (base64 browser audio), `language`,
-`expected_revision` and `expected_stage`. Account sign-in and the spoken-code
-grant are required. The server checks access and conversation revision/stage
+`expected_revision` and `expected_stage`. Account sign-in and a valid access grant are required. The server checks access and conversation revision/stage
 both before and after inference, and does not hold the database lock during
 speech recognition. A successful response contains `text`, `language`,
 `revision` and `stage`. This endpoint neither changes chat/draft state nor calls
@@ -331,8 +349,7 @@ Ordinary speech uses a separate recognition task with no digit prompt,
 four-digit parser, or expected challenge. The supported recorded languages are
 English, Hindi, Assamese and Telugu. Other text languages remain available;
 recording an unsupported locale displays an explanation. Audio is discarded
-after processing. The backend still uses the already configured speech models;
-no new local conversational model or hosted speech provider was added. Replies
+after local processing. Replies
 continue using the existing browser speech synthesis and resume recording after
 speech ends. This change does not migrate reply voice quality or device voices.
 
@@ -616,12 +633,21 @@ HTTP tests exercise these rules with fixture recognizer output and speaker score
 
 The merged version keeps the Vercel/Flask entry point, PostgreSQL adapter, responsive mobile styles and the standalone **Enhance a photo** tool at `/enhance`. The artisan studio keeps its reviewed background removal and image gallery; the compatible `/api/enhance` and `/api/photo` endpoints also retain the camera enhancement digest checks and product mismatch checks from the deployment branch. General questions pause product intake, and returning Home preserves a valid session.
 
-Published demo products open their listing and become searchable by name or ID in `/marketplace`. The listing includes a browser-only shopping simulation. **Test Amazon connection** explicitly runs the existing static SP-API sandbox fixture, with no artisan product or photo in that request. Publishing does not automatically call Amazon. Store sandbox credentials only in the ignored `.env.amazon`, following `.env.amazon.example`.
+With `MARKETPLACE_MODE=amazon_sandbox`, confirming the final draft runs the Amazon India Listings Items static sandbox check. If Amazon accepts the fixed sample, Saati posts the product in its virtual marketplace and records the submission reference. A failed check keeps the draft ready to retry. The sandbox receives only its fixed sample. It cannot approve real product data or publish to Amazon. Keep credentials in the ignored `.env.amazon` using `.env.amazon.example` as a template. Legacy local demos can still use `MARKETPLACE_MODE=demo`.
 
 There is no default daily Lyzr request limit. Remove any old `LYZR_MAX_REQUESTS_PER_DAY=20` setting to use this default. PostgreSQL deployments share the counter across workers when a limit is configured. Photo enhancement and fixture-based tests do not spend Lyzr credits.
 
-Vercel uses the Flask application exported in `app.py` and installs `requirements.txt`. Leave `SAATI_ORIGIN` unset for automatic Vercel URLs or set it to the exact HTTPS origin of a custom domain. Without `DATABASE_URL`, temporary storage may reset between requests. For local audio dependencies use `requirements-local.txt` or `run.sh`.
+Vercel uses the Flask application exported in `app.py` and installs `requirements.txt`. Leave `SAATI_ORIGIN` unset for automatic Vercel URLs or set it to the exact HTTPS origin of a custom domain. Hosted accounts require PostgreSQL and a stable secret. Missing settings block sign-in and registration. For local audio dependencies use `requirements-local.txt` or `run.sh`.
 
 On the lightweight Vercel build, local speech/speaker models are unavailable: PIN sign-in and typed chat work, while server audio endpoints report unavailable without consuming a voice trial. Experimental voice-only access requires a server with the speech and speaker models installed; it is not verified by typing the displayed challenge. No passkey prompts are added. Local speech continues to use the existing model setup.
 
-Run `python -m unittest discover -s tests`, the `tests/test_*.js` Node scripts, and `python tests/hosted_check.py` for the combined regression checks. The hosted smoke test uses a temporary SQLite directory by default. Set `SAATI_TEST_DATABASE_URL` only for an expendable test PostgreSQL database; that database is not automatically cleared. PostgreSQL SQL-adapter tests do not establish a live production deployment.
+Run `python -m unittest discover -s tests`, the `tests/test_*.js` Node scripts, and `python tests/hosted_check.py` for the combined regression checks. Without a test database, the hosted smoke test verifies that registration is blocked and no SQLite database is created. Set `SAATI_TEST_DATABASE_URL` only for an expendable test PostgreSQL database; that database is not automatically cleared. PostgreSQL SQL-adapter tests do not establish a live production deployment.
+
+### Saving accounts on Vercel
+
+1. Connect PostgreSQL through the Vercel Marketplace. Verify that the Production environment has a TLS-enabled `DATABASE_URL`. Use separate databases for preview and production.
+2. Generate a random secret with `openssl rand -hex 32`. Store the result as a sensitive Production environment variable named `SAATI_PIN_SECRET`. Back it up in a password manager. Never commit the value or use the database password as this secret.
+3. Redeploy. Create a test account, keep the eight-digit account number, sign out and sign in again from another browser. Sessions expire after 30 minutes. The account remains in PostgreSQL.
+4. Keep the secret stable across deployments. Restore the original secret if the database key check fails. Earlier temporary SQLite accounts are not copied automatically. If upgrading an existing PostgreSQL database that used the old database URL as the PIN secret, plan a credential migration before switching secrets.
+
+New hosted account names use AES-256-GCM with a separate derived key and the account ID as authenticated data. PINs use salted scrypt and a keyed digest. The server signs session cookies. Account numbers are lookup identifiers. The application does not encrypt every database column or image. Configure backups and access controls with your database provider.

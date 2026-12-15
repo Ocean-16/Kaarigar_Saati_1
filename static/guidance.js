@@ -27,14 +27,7 @@
       chat: [['మీ వస్తువు గురించి చెప్పండి లేదా అమ్మకాల గురించి అడగండి.'], ['మాట్లాడి అడగడానికి ఈ మైక్రోఫోన్ నొక్కండి.', 'mic']]
     }
   };
-  const voiceGuide={
-    'en-IN':[['Voice sign-in is experimental. Your voice must first be enrolled from your PIN account.','voiceLoginNotice'],['Enter your account number, agree to voice processing, and get a fresh code.','voiceLoginStart'],['Say each digit slowly. Both your voice and the spoken code are checked. Imitation or replay may still pass.','voiceLoginRecord']],
-    'hi-IN':[['आवाज़ से प्रवेश प्रयोगात्मक है। पहले पिन वाले खाते में आवाज़ दर्ज करें।','voiceLoginNotice'],['खाता संख्या भरें, अनुमति दें और नया कोड लें।','voiceLoginStart'],['हर अंक धीरे बोलें। आवाज़ और कोड दोनों की जाँच होगी। नकल या पुरानी रिकॉर्डिंग स्वीकार हो सकती है।','voiceLoginRecord']],
-    'as-IN':[['মাতেৰে প্ৰৱেশ পৰীক্ষামূলক। প্ৰথমে পিনৰে নিজৰ মাত পঞ্জীয়ন কৰক।','voiceLoginNotice'],['একাউণ্ট নম্বৰ দিয়ক, সন্মতি দিয়ক আৰু নতুন কোড লওক।','voiceLoginStart'],['অংকবোৰ লাহে কওক। মাত আৰু কোড দুয়ো পৰীক্ষা হ’ব। নকল বা পুনৰ বজোৱা মাতো গ্ৰহণ হ’ব পাৰে।','voiceLoginRecord']],
-    'te-IN':[['వాయిస్ ప్రవేశం ప్రయోగాత్మకం. మొదట పిన్ ఖాతాలో మీ వాయిస్ నమోదు చేయండి.','voiceLoginNotice'],['ఖాతా సంఖ్య ఇచ్చి అనుమతించి కొత్త కోడ్ పొందండి.','voiceLoginStart'],['ప్రతి అంకె నెమ్మదిగా చెప్పండి. వాయిస్, కోడ్ రెండూ తనిఖీ చేస్తాము. అనుకరణ లేదా పాత రికార్డింగ్ కూడా అంగీకరించవచ్చు.','voiceLoginRecord']]
-  };
-  for(const [locale,segments] of Object.entries(voiceGuide))scripts[locale].voiceLogin=segments;
-  for(const [locale,segments] of Object.entries({"en-IN": [["These are three presentations of the same visible product. Please check the original and the clean main image.", "photoCompare"], ["If the product and its colours look right, choose Use enhanced photos, or say yes.", "photoApprove"], ["You can keep the original instead.", "photoKeep"], ["If the photo is unclear or the product is cut off, choose Take another photo.", "photoRetake"]], "hi-IN": [["उसी फोटो से तीन तस्वीरें तैयार हैं। मूल और साफ़ तस्वीर में सामान का आकार और रंग देख लें।", "photoCompare"], ["सब सही हो तो सुधारी गई तस्वीरें चुनें या हाँ कहें।", "photoApprove"], ["मूल फोटो भी रख सकते हैं।", "photoKeep"], ["फोटो साफ़ नहीं है या सामान कटा है तो दूसरी फोटो लें।", "photoRetake"]], "as-IN": [["একেখন ফটোৰ পৰা তিনিটা ৰূপ সাজু হৈছে। মূল আৰু স্পষ্ট ছবিত সামগ্ৰীৰ আকৃতি আৰু ৰং চাওক।", "photoCompare"], ["ঠিক থাকিলে উন্নত ফটো বাছক বা হয় কওক।", "photoApprove"], ["মূল ফটোও ৰাখিব পাৰে।", "photoKeep"], ["ফটো অস্পষ্ট বা সামগ্ৰী কটা হ’লে আন এখন ফটো তোলক।", "photoRetake"]], "te-IN": [["అదే ఫోటో నుంచి మూడు రూపాలు సిద్ధమయ్యాయి. అసలు, శుభ్రమైన చిత్రాల్లో వస్తువు ఆకారం, రంగు చూడండి.", "photoCompare"], ["సరిగా ఉంటే మెరుగైన ఫోటోలు ఎంచుకోండి లేదా అవును అనండి.", "photoApprove"], ["అసలు ఫోటో కూడా ఉంచవచ్చు.", "photoKeep"], ["ఫోటో స్పష్టంగా లేకపోతే లేదా వస్తువు కత్తిరించి ఉంటే మరో ఫోటో తీయండి.", "photoRetake"]]}))scripts[locale].photoReview=segments;
+  for(const [locale,segments] of Object.entries({"en-IN": [["Compare the original photo on the left with the enhanced photo on the right.", "photoCompare"], ["To use the enhanced photo, say use enhanced.", "photoApprove"], ["To keep the original photo, say use original.", "photoKeep"], ["If the photo is unclear or the product is cut off, choose Take another photo.", "photoRetake"]], "hi-IN": [["उसी फोटो से तीन तस्वीरें तैयार हैं। मूल और साफ़ तस्वीर में सामान का आकार और रंग देख लें।", "photoCompare"], ["सब सही हो तो सुधारी गई तस्वीरें चुनें या हाँ कहें।", "photoApprove"], ["मूल फोटो भी रख सकते हैं।", "photoKeep"], ["फोटो साफ़ नहीं है या सामान कटा है तो दूसरी फोटो लें।", "photoRetake"]], "as-IN": [["একেখন ফটোৰ পৰা তিনিটা ৰূপ সাজু হৈছে। মূল আৰু স্পষ্ট ছবিত সামগ্ৰীৰ আকৃতি আৰু ৰং চাওক।", "photoCompare"], ["ঠিক থাকিলে উন্নত ফটো বাছক বা হয় কওক।", "photoApprove"], ["মূল ফটোও ৰাখিব পাৰে।", "photoKeep"], ["ফটো অস্পষ্ট বা সামগ্ৰী কটা হ’লে আন এখন ফটো তোলক।", "photoRetake"]], "te-IN": [["అదే ఫోటో నుంచి మూడు రూపాలు సిద్ధమయ్యాయి. అసలు, శుభ్రమైన చిత్రాల్లో వస్తువు ఆకారం, రంగు చూడండి.", "photoCompare"], ["సరిగా ఉంటే మెరుగైన ఫోటోలు ఎంచుకోండి లేదా అవును అనండి.", "photoApprove"], ["అసలు ఫోటో కూడా ఉంచవచ్చు.", "photoKeep"], ["ఫోటో స్పష్టంగా లేకపోతే లేదా వస్తువు కత్తిరించి ఉంటే మరో ఫోటో తీయండి.", "photoRetake"]]}))scripts[locale].photoReview=segments;
   const repeat = document.createElement('button');
   repeat.id = 'hearGuidance'; repeat.type = 'button'; repeat.className = 'subtle';
   const note = document.createElement('span');
@@ -66,7 +59,7 @@
     stop(); lastGuidancePage=page;note.textContent = '';
     const locale = language(), segments = scripts[locale]?.[page];
     if (!segments) { note.textContent = 'Spoken guidance currently supports English, Hindi, Assamese and Telugu.'; return; }
-    if (document.hidden || window.location.pathname !== '/') return;
+    if (document.hidden || !['/','/home'].includes(window.location.pathname)) return;
     active = true; repeat.textContent = words()[1]; repeat.setAttribute('aria-pressed', 'true');
     const version = run;let finished=false;
     try {
@@ -104,7 +97,7 @@
     } catch (error) {
       if (version === run && error.name !== 'AbortError') note.textContent = words()[error.name === 'NotAllowedError' ? 2 : 3];
       if(['account','enroll'].includes(page)&&note.textContent)document.querySelector('#accountMessage').textContent=note.textContent;
-    } finally { if (version === run) stop(); }
+    } finally { if (version === run) stop(); else finished=undefined; }
     return finished;
   }
   window.saatiPhotoGuide=async()=>{
@@ -112,10 +105,17 @@
     const shouldResume=mode==='voice'&&(voiceOn||resumeAfterCamera);
     pauseVoice();
     const finished=await narrate('photoReview');
-    if(finished&&shouldResume&&mode==='voice'&&state.photo_preview&&state.stage==='photo')resume();
+    if(finished!==undefined&&shouldResume&&mode==='voice'&&state.photo_preview&&state.stage==='photo')resume();
   };
   repeat.onclick = () => active ? stop() : narrate();
-  document.querySelector('#accountHear').onclick=()=>narrate(!document.querySelector('#speakerSetup').hidden?'enroll':!document.querySelector('#voiceLogin').hidden?'voiceLogin':'account');
+  document.querySelector('#accountHear').onclick=()=>{
+    if(!document.querySelector('#speakerSetup').hidden)return narrate('enroll');
+    if(!document.querySelector('#voiceLogin').hidden&&window.saatiVoiceLogin?.beginChoice){
+      stop();
+      return window.saatiVoiceLogin.beginChoice();
+    }
+    return narrate('account');
+  };
   document.querySelector('#accountLanguage').addEventListener('change',()=>{
     document.querySelector('#accessLanguage').value=document.querySelector('#accountLanguage').value;
     narrate(!document.querySelector('#speakerSetup').hidden?'enroll':!document.querySelector('#voiceLogin').hidden?'voiceLogin':'account');
@@ -141,7 +141,7 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
   window.addEventListener('pagehide', stop);
   repeat.textContent = words()[0];
-  toolbar.hidden = window.location.pathname !== '/';
-  if(document.body.classList.contains('account-pending')&&window.location.pathname==='/')narrate('account');
+  toolbar.hidden = !['/','/home'].includes(window.location.pathname);
+
   window.saatiReady.then(() => { if(ready) narrate('home'); }).catch(() => { note.textContent = words()[3]; });
 })();

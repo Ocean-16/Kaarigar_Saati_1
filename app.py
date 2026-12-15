@@ -1,7 +1,7 @@
 import os, json, sqlite3, secrets, logging, threading, re, html, base64, io, uuid, time
 from pathlib import Path
 from tempfile import gettempdir
-import errno,hashlib
+import errno,hashlib,sys
 from http.client import HTTPConnection,HTTPException
 from flask import Flask
 from cloud import make_app
@@ -39,7 +39,7 @@ from material_market import configured as material_search_configured
 ROOT=Path(__file__).resolve().parent
 if not HOSTED:
     load_dotenv(ROOT/'.env')
-POSTGRES=HOSTED and bool(os.getenv('DATABASE_URL'))
+POSTGRES=HOSTED and bool(os.getenv('DATABASE_URL','').strip())
 DATA=Path(os.environ.get('SAATI_DATA_DIR',str(ROOT/'data')))
 os.environ.setdefault('HF_MODULES_CACHE',str(DATA/'hf-modules'))
 os.environ.setdefault('NUMBA_CACHE_DIR',str(DATA/'numba-cache'))
@@ -48,6 +48,8 @@ DB=DATA/'saati.db'; LOCK=threading.RLock(); MAX_BODY=12*1024*1024
 Image.MAX_IMAGE_PIXELS=20_000_000
 
 def connect():
+    if HOSTED and not POSTGRES:
+        raise RuntimeError('Hosted accounts require PostgreSQL.')
     if POSTGRES:
         from cloud import postgres
         return postgres()
@@ -57,10 +59,19 @@ def connect():
     return db
 
 def init_db():
+    if HOSTED:
+        accounts.hosted_key(b'saati-pin-v1')
     UPLOADS.mkdir(parents=True,exist_ok=True)
     with connect() as db:
         if POSTGRES:
             db.lock('saati-schema')
+            # Reject accidentally changed keys before accepting any new accounts.
+            db.execute('CREATE TABLE IF NOT EXISTS account_keys (version INTEGER PRIMARY KEY, verifier BYTEA NOT NULL)')
+            verifier=accounts.hosted_key(b'saati-key-check-v1')
+            db.execute('INSERT INTO account_keys VALUES (1,?) ON CONFLICT DO NOTHING',(verifier,))
+            saved=db.execute('SELECT verifier FROM account_keys WHERE version=1').fetchone()
+            if not secrets.compare_digest(saved['verifier'],verifier):
+                raise RuntimeError('Account key mismatch')
             db.execute('CREATE TABLE IF NOT EXISTS product_photos (name TEXT PRIMARY KEY, owner TEXT NOT NULL, image BYTEA NOT NULL)')
         db.executescript('''CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY,state TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS listings (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL);
@@ -69,6 +80,8 @@ def init_db():
         accounts.initialize(db)
         speaker_service.initialize(db)
         voice_signin.initialize(db)
+        if not HOSTED:
+            accounts.upgrade_local_names(db)
         db.execute('DELETE FROM speaker_profiles WHERE expires<=?',(time.time(),))
 _ready=False
 def ensure_db():
@@ -151,7 +164,7 @@ def restore_photos(db,owner,names):
 
 
 def state_view(s,ai):
-    return {'conversation_mode':s.get('conversation_mode','product'),'stage':s['stage'],'product':s['product'],'history':s['history'],'lyzr':getattr(ai,'configured',ai.ready),'vision_configured':vision_api.configured(),'auto_enhance':True,'marketplace':'demo','language':s.get('language','en-IN'),'market':s.get('market'),'photo_preview':s.get('photo_preview'),'material_market':s.get('material_market'),'material_request':s.get('material_request'),'search_configured':bool(os.getenv('SERPER_API_KEY','').strip()),'material_search_configured':material_search_configured(),'revision':s.get('revision',0),'approval_voice':bool(s.get('approval_voice',False)),'approval_language':s.get('approval_language')}
+    return {'conversation_mode':s.get('conversation_mode','product'),'stage':s['stage'],'product':s['product'],'history':s['history'],'lyzr':getattr(ai,'configured',ai.ready),'vision_configured':vision_api.configured(),'auto_enhance':True,'marketplace':'demo','sandbox_required':os.getenv('MARKETPLACE_MODE')=='amazon_sandbox','language':s.get('language','en-IN'),'market':s.get('market'),'photo_preview':s.get('photo_preview'),'material_market':s.get('material_market'),'material_request':s.get('material_request'),'search_configured':bool(os.getenv('SERPER_API_KEY','').strip()),'material_search_configured':material_search_configured(),'revision':s.get('revision',0),'approval_voice':bool(s.get('approval_voice',False)),'approval_language':s.get('approval_language')}
 
 PUBLIC_TYPES={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
               '.json':'application/json; charset=utf-8','.js':'application/javascript; charset=utf-8'}
@@ -246,6 +259,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def transcribed_message(self):
         """Transcribe only. Existing /api/chat remains responsible for all actions."""
+        locale=None
         try:
             length=int(self.headers.get('Content-Length','0'))
             if not 0<length<=4*1024*1024:raise ValueError('Use a recording under 3 MB.')
@@ -276,7 +290,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(422,{'error':'Please record a clear message under twenty seconds.'})
         except Exception:
             logging.warning('Conversation transcription unavailable')
-            return self.send(503,{'error':'I could not process that recording. Please try again.'})
+            if locale=='as-IN':
+                return self.send(503,{'error':'Assamese voice recognition is unavailable. Please type in Assamese or switch to English, Hindi or Telugu.'})
+            return self.send(503,{'error':'I received the recording, but speech recognition is unavailable. Please type your message for now.'})
 
     def code_result(self,db,challenge,transcript,request_id):
         if self.has_access(db): return self.access_view(db)
@@ -441,13 +457,21 @@ class Handler(BaseHTTPRequestHandler):
         try: cookie.load(self.headers.get('Cookie',''))
         except Exception: pass
         sid=cookie['saati'].value if 'saati' in cookie else ''
-        self.new_cookie=not bool(re.fullmatch('[0-9a-f]{64}',sid)); return secrets.token_hex(32) if self.new_cookie else sid
+        if HOSTED:
+            from itsdangerous import BadSignature, Signer
+            try:
+                sid=Signer(accounts.hosted_key(b'saati-cookie-v1')).unsign(sid).decode()
+            except BadSignature:
+                sid=''
+        self.new_cookie=not bool(re.fullmatch('[0-9a-f]{64}',sid))
+        return secrets.token_hex(32) if self.new_cookie else sid
     def send(self,status,body,typ='application/json; charset=utf-8',cache_control='no-store'):
         if HOSTED and typ.startswith('text/html'):
             if isinstance(body,bytes): body=body.decode('utf-8')
             body=re.sub(r'<body(?=[\s>])','<body data-hosted="true"',body,count=1)
-            if not POSTGRES:
-                body=body.replace('</header>','</header><p class="demo-notice">Temporary demo · Use sample data only. Accounts and photos may reset.</p>',1)
+        if not HOSTED and sys.platform=='darwin' and typ.startswith('text/html'):
+            if isinstance(body,bytes): body=body.decode('utf-8')
+            body=re.sub(r'<body(?=[\s>])','<body data-local-telugu="true"',body,count=1)
         if typ.startswith('text/html') and not (Path(os.getenv('SAATI_TTS_MODELS','.models/mms'))/'manifest.json').is_file():
             if isinstance(body,bytes): body=body.decode('utf-8')
             body=re.sub(r'<body(?=[\s>])','<body data-speech="device"',body,count=1)
@@ -455,7 +479,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status); self.send_header('Content-Type',typ); self.send_header('Content-Length',str(len(body)))
         self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Cache-Control',cache_control); self.send_header('Referrer-Policy','no-referrer')
         self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'")
-        if getattr(self,'new_cookie',False): self.send_header('Set-Cookie',f'saati={self.sid}; Path=/; HttpOnly; SameSite=Strict'+('; Secure' if accounts.origin().startswith('https:') else ''))
+        if getattr(self,'new_cookie',False):
+            value=self.sid
+            if HOSTED:
+                from itsdangerous import Signer
+                value=Signer(accounts.hosted_key(b'saati-cookie-v1')).sign(value).decode()
+            self.send_header('Set-Cookie',f'saati={value}; Path=/; HttpOnly; SameSite=Strict'+('; Secure' if accounts.origin().startswith('https:') else ''))
         self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         path=urlparse(self.path).path
@@ -516,11 +545,15 @@ class Handler(BaseHTTPRequestHandler):
                     if row:return self.send(200,bytes(row['image']),'image/png' if name.endswith('.png') else 'image/jpeg')
             if allowed and (UPLOADS/name).is_file(): return self.send(200,(UPLOADS/name).read_bytes(),'image/png' if name.endswith('.png') else 'image/jpeg')
         if path=='/listings' or re.fullmatch(r'/listing/[a-f0-9]{32}',path):
-            with connect() as db: listings,_=records(db,self.actor)
             import listing_view
-            with connect() as db:locale=get_state(db,self.actor).get('language','en-IN')
+            from assistant_tasks import sales_summary
+            with connect() as db:
+                listings,sales=records(db,self.actor)
+                state=get_state(db,self.actor)
+            locale=state.get('language','en-IN')
             if path=='/listings':
-                content=listing_view.catalog(listings,locale);page_class='catalog-page'
+                content=listing_view.catalog(listings,locale,sales_summary(state,listings,sales))
+                page_class='catalog-page'
             else:
                 item=next((x for x in listings if x['url']==path),None)
                 if not item:return self.send(404,{'error':'This page is not available.'})
@@ -686,8 +719,6 @@ class Handler(BaseHTTPRequestHandler):
                     def save(x):
                         artisan=body.get('artisan')
                         if isinstance(artisan,str) and artisan.strip():x['artisan']=artisan.strip()[:80]
-                        # Real product publication remains in the local demo marketplace.
-                        # The separate Amazon sandbox button only sends its static test fixture.
                         db.execute('INSERT INTO listings(id,owner,data) VALUES (?,?,?)',(x['id'],self.actor,json.dumps(x,ensure_ascii=False)))
                         s['_navigate']=x['url']
                     question_mode=s.get('conversation_mode')=='questions'
@@ -797,7 +828,7 @@ def main():
 
 # Export the WSGI application even during deployment discovery.
 app = Flask(__name__, static_folder=None)
-make_app(Handler, ensure_db, app=app, public_files=PUBLIC_FILES)
+make_app(Handler, ensure_db, app=app, public_files=PUBLIC_FILES, hosted=HOSTED)
 
 if __name__=='__main__':
     main()

@@ -1,7 +1,7 @@
 'use strict';
 // Detect a pause locally from microphone energy. This never recognizes digits
 // or grants access; the recording is still checked by the existing backend.
-window.saatiWatchSpeechEnd=(stream,onEnd)=>{
+window.saatiWatchSpeechEnd=(stream,onEnd,{minDuration=1600,quietFor=1500,onActivity}={})=>{
  const Context=window.AudioContext||window.webkitAudioContext;
  if(!Context)return()=>{};
  let context,source,analyser,timer,closed=false;
@@ -23,8 +23,10 @@ window.saatiWatchSpeechEnd=(stream,onEnd)=>{
     // Learn only quiet background; do not calibrate the noise floor to speech.
     if(rms<.008)noise=.95*noise+.05*rms;
     const threshold=Math.max(.008,Math.min(.025,noise*3));
-    if(rms>=threshold){voiceMs+=elapsed;lastVoice=now;}
-    if(voiceMs>=300&&now-started>=1600&&now-lastVoice>=1500){stop();onEnd();return;}
+    const active=rms>=threshold;
+    if(active){voiceMs+=elapsed;lastVoice=now;}
+    onActivity?.(active);
+    if(voiceMs>=300&&now-started>=minDuration&&now-lastVoice>=quietFor){stop();onEnd();return;}
     timer=setTimeout(sample,60);
    }catch(_){stop();} // Manual Stop and the recording deadline remain available.
   };

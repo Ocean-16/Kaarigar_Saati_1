@@ -27,7 +27,11 @@ def photos(p):
 
 def commerce_panel(item):
     """Keep the teammate's shopping and Amazon sandbox tools as explicit demo actions."""
-    p=item['product'];sample=item.get('sandbox') or {}
+    p=item['product'];approval=item.get('sandbox_approval')
+    sample=approval or item.get('sandbox') or {}
+    sandbox_button='' if approval else f'<button id="testAmazon" type="button" data-listing-id="{esc(item["id"])}">Test Amazon connection</button>'
+    sandbox_message=('Amazon accepted the test sample. This listing is posted in the virtual marketplace.'
+                     if approval else sample.get('message','No Amazon test has been run for this listing.'))
     status='Sample accepted' if sample.get('ok') else ('Test unsuccessful' if sample else 'Sample not tested')
     artisan=f'<p>Made by {esc(item["artisan"])}</p>' if item.get('artisan') else ''
     return f'''<section class="product-section demo-shopping" data-listing-id="{esc(item['id'])}">
@@ -36,7 +40,7 @@ def commerce_panel(item):
 <p>Subtotal <strong id="total" data-paise="{round(float(p['price'])*100)}">{price(p)}</strong></p>
 <div class="photo-actions"><button id="cart" type="button">Add to Cart</button><button id="buy" type="button">Buy Now</button><button id="viewCart" type="button" hidden>Review demo cart</button></div><p id="cartResult" role="status"></p>
 <dialog id="orderModal"><h2>Review demo order</h2><p id="orderDetails"></p><p>Simulation only. No payment or delivery.</p><form method="dialog"><button value="cancel">Cancel</button><button id="clearCart" hidden>Clear cart</button><button id="finishOrder" value="confirm">Simulate order</button></form></dialog>
-</section><section id="sandboxDetails" class="product-section sandbox"><div><h2 id="amazonStatus">{esc(status)}</h2><p id="amazonResult" role="status">{esc(sample.get('message','No Amazon test has been run for this listing.'))}</p><small id="reference">{esc(sample.get('submission_id',''))}</small><p>Amazon receives only a fixed sandbox sample, not your product or photo. This cannot create a live Amazon listing.</p></div><button id="testAmazon" type="button" data-listing-id="{esc(item['id'])}">Test Amazon connection</button></section>'''
+</section><section id="sandboxDetails" class="product-section sandbox"><div><h2 id="amazonStatus">{esc(status)}</h2><p id="amazonResult" role="status">{esc(sandbox_message)}</p><small id="reference">{esc(sample.get('submission_id',''))}</small><p>Amazon receives only a fixed sandbox sample, not your product or photo. This cannot create a live Amazon listing.</p></div>{sandbox_button}</section>'''
 
 def detail(item,language='en-IN'):
     p=item['product'];w=words(language);labels=photo_words(language);name=title(p,w);images=photos(p)
@@ -65,10 +69,11 @@ def detail(item,language='en-IN'):
 <aside class="product-price-card"><span>{esc(w['price'])}</span><strong>{price(p)}</strong><div class="product-quantity"><span>{esc(w['quantity'])}</span><b>{esc(p.get('quantity',0))}</b></div><a class="marketplace-open-link" href="{esc(shop_url)}">{esc(w['shop'])} →</a><p class="listing-id-note">ID: <bdi>{esc(item['id'])}</bdi></p><button id="listingAsk" type="button">{esc(w['ask'])} →</button>{download}<p class="product-demo-note">{esc(w['preview'])}</p></aside>
 </div><section class="product-section product-description"><h2>{esc(w['description'])}</h2><p>{esc(description)}</p></section>{story}{commerce_panel(item)}'''
 
-def catalog(items,language='en-IN'):
+def catalog(items,language='en-IN',summary=''):
     w=words(language);cards=[]
     for item in items:
         p=item['product'];name=title(p,w);image=photos(p);src='/photo/'+image[0]['file'] if image else ''
         cards.append(f'<a class="catalog-card" href="{esc(item["url"])}"><div class="catalog-image"><img src="{esc(src)}" alt="{esc(name)}" loading="lazy"></div><span class="product-demo-badge">{esc(w["demo"])}</span><h2>{esc(name)}</h2><strong>{price(p)}</strong><span class="catalog-open">{esc(w["view"])} →</span></a>')
+    summary_html=f'<p class="sales-summary">{esc(summary)}</p>' if summary else ''
     empty=f'<p>{esc(w["empty"])}</p>'
-    return f'<div class="catalog-heading"><div><p class="eyebrow">KAARIGAR SAATHI</p><h1>{esc(w["all"])}</h1></div><span>{len(items)} {esc(w["count"])}</span></div><a class="marketplace-catalog-link" href="/marketplace?lang={esc(language)}">{esc(w['shop'])} →</a><div class="catalog-grid">{"".join(cards)}</div>'+(empty if not items else '')
+    return f'<div class="catalog-heading"><div><p class="eyebrow">KAARIGAR SAATHI</p><h1>{esc(w["all"])}</h1></div><span>{len(items)} {esc(w["count"])}</span></div>{summary_html}<a class="marketplace-catalog-link" href="/marketplace?lang={esc(language)}">{esc(w['shop'])} →</a><div class="catalog-grid">{"".join(cards)}</div>'+(empty if not items else '')
