@@ -8,10 +8,10 @@ window.saatiAccountReady = new Promise(resolve => {
     'te-IN':{register:'పిన్తో కొత్త ఖాతా సృష్టించండి',login:'పిన్తో సైన్ ఇన్ చేయండి',record:'వాయిస్ నమూనా రికార్డ్ చేయండి',stop:'రికార్డింగ్ ఆపండి',save:'మూడు నమూనాలు నమోదు చేయండి',clear:'నమూనాలు తొలగించండి',compare:'కొత్త నమూనాతో పోల్చండి',remove:'నా వాయిస్ ప్రొఫైల్ తొలగించండి',next:'కొనసాగండి',hear:'ఖాతా సూచనలు వినండి',enrollHear:'వాయిస్ నమోదు సమాచారం వినండి',consent:'స్థానిక ప్రయోగాత్మక వాయిస్ పోలికకు నేను అంగీకరిస్తున్నాను. మూడు రికార్డింగ్‌లు ఈ సర్వర్‌లో ప్రాసెస్ చేసి తర్వాత తొలగిస్తారు. ప్రొఫైల్ ఉంటే తర్వాత చెప్పే కోడ్ రికార్డింగ్‌లను కూడా స్థానికంగా పోలుస్తారు. ఎన్‌క్రిప్ట్ చేసిన వాయిస్ ప్రొఫైల్ గరిష్ఠంగా ముప్పై రోజులు ఉంటుంది. నేను ఇక్కడ ఎప్పుడైనా తొలగించవచ్చు. రికార్డింగ్‌లు ఏఐ సేవకు పంపరు లేదా మోడల్ శిక్షణకు వాడరు.'}
   };
   const voiceLabels={
- 'en-IN':{pinChoice:'PIN sign-in',voiceChoice:'Voice sign-in · experimental',ready:'Voice sign-in is enabled. It expires in 30 days and can be removed here.',needs:'To enable experimental voice sign-in, agree below and record three new samples. Old research-only profiles need fresh consent.',consent:'I agree to experimental voice-only sign-in. My three recordings will create an encrypted voice profile for up to 30 days. Later sign-in recordings will be compared with it and checked against a random spoken code. This may accept imitation, replay or synthetic speech; it is not production security. I can remove my profile here. Audio is processed on this server and discarded; it is not used to train a model.'},
- 'hi-IN':{pinChoice:'पिन से प्रवेश',voiceChoice:'आवाज़ से प्रवेश · प्रयोगात्मक',ready:'आवाज़ से प्रवेश चालू है। प्रोफ़ाइल तीस दिन में समाप्त होगी; इसे यहाँ हटा सकते हैं।',needs:'प्रयोगात्मक आवाज़ प्रवेश के लिए अनुमति देकर तीन नए नमूने रिकॉर्ड करें। पुराने शोध वाले नमूनों के लिए नई अनुमति चाहिए।',consent:'मैं प्रयोगात्मक आवाज़ से प्रवेश की अनुमति देती या देता हूँ। तीन रिकॉर्डिंग से तीस दिन तक एन्क्रिप्टेड प्रोफ़ाइल रहेगी। आगे आवाज़ की तुलना और नए कोड की जाँच होगी। नकल, पुरानी रिकॉर्डिंग या नकली आवाज़ स्वीकार हो सकती है; यह पक्की सुरक्षा नहीं है। प्रोफ़ाइल यहाँ हटा सकते हैं। आवाज़ इसी सर्वर पर संसाधित होकर हटती है, मॉडल प्रशिक्षण में नहीं जाती।'},
- 'as-IN':{pinChoice:'পিনৰে প্ৰৱেশ',voiceChoice:'মাতেৰে প্ৰৱেশ · পৰীক্ষামূলক',ready:'মাতেৰে প্ৰৱেশ সক্ৰিয়। প্ৰফাইল ত্ৰিশ দিনত শেষ হ’ব; ইয়াত আঁতৰাব পাৰে।',needs:'মাতেৰে প্ৰৱেশৰ বাবে সন্মতি দি তিনিটা নতুন নমুনা ৰেকৰ্ড কৰক। পুৰণি গৱেষণাৰ নমুনাৰ বাবে নতুন সন্মতি লাগে।',consent:'পৰীক্ষামূলক মাতেৰে প্ৰৱেশৰ সন্মতি দিছোঁ। তিনিটা ৰেকৰ্ডিংৰ পৰা এনক্ৰিপ্টেড প্ৰফাইল ত্ৰিশ দিনলৈ থাকিব। পাছত মাত মিলোৱা আৰু নতুন কোড পৰীক্ষা কৰা হ’ব। নকল, পুনৰ বজোৱা বা কৃত্ৰিম মাতো গ্ৰহণ হ’ব পাৰে; ই নিশ্চিত সুৰক্ষা নহয়। ইয়াত প্ৰফাইল আঁতৰাব পাৰোঁ। অডিঅ’ এই চাৰ্ভাৰত প্ৰক্ৰিয়া কৰি আঁতৰোৱা হ’ব, মডেল প্ৰশিক্ষণত নহয়।'},
- 'te-IN':{pinChoice:'పిన్‌తో ప్రవేశం',voiceChoice:'వాయిస్ ప్రవేశం · ప్రయోగాత్మకం',ready:'వాయిస్ ప్రవేశం ప్రారంభమైంది. ప్రొఫైల్ ముప్పై రోజుల్లో ముగుస్తుంది; ఇక్కడ తొలగించవచ్చు.',needs:'వాయిస్ ప్రవేశానికి అంగీకరించి మూడు కొత్త నమూనాలు రికార్డ్ చేయండి. పాత పరిశోధన ప్రొఫైల్‌కు కొత్త అనుమతి కావాలి.',consent:'ప్రయోగాత్మక వాయిస్ ప్రవేశానికి అంగీకరిస్తున్నాను. మూడు రికార్డింగ్‌లతో ముప్పై రోజుల వరకు ఎన్‌క్రిప్ట్ చేసిన ప్రొఫైల్ ఉంటుంది. తరువాత వాయిస్ పోలిక, కొత్త కోడ్ తనిఖీ జరుగుతుంది. అనుకరణ, పాత రికార్డింగ్ లేదా కృత్రిమ వాయిస్ కూడా అంగీకరించవచ్చు; ఇది నిర్ధారిత భద్రత కాదు. ఇక్కడ తొలగించవచ్చు. ఆడియో ఈ సర్వర్‌లో ప్రాసెస్ చేసి తొలగిస్తారు; మోడల్ శిక్షణకు వాడరు.'}
+ 'en-IN':{pinChoice:'PIN sign-in',voiceChoice:'Voice sign-in',ready:'Voice sign-in is enabled. It expires in 30 days and can be removed here.',needs:'To enable experimental voice sign-in, agree below and record three new samples. Old research-only profiles need fresh consent.',consent:'I agree to experimental voice-only sign-in. My three recordings will create an encrypted voice profile for up to 30 days. Later sign-in recordings will be compared with it and checked against a random spoken code. This may accept imitation, replay or synthetic speech; it is not production security. I can remove my profile here. Audio is processed on this server and discarded; it is not used to train a model.'},
+ 'hi-IN':{pinChoice:'पिन से प्रवेश',voiceChoice:'आवाज़ से प्रवेश',ready:'आवाज़ से प्रवेश चालू है। प्रोफ़ाइल तीस दिन में समाप्त होगी; इसे यहाँ हटा सकते हैं।',needs:'प्रयोगात्मक आवाज़ प्रवेश के लिए अनुमति देकर तीन नए नमूने रिकॉर्ड करें। पुराने शोध वाले नमूनों के लिए नई अनुमति चाहिए।',consent:'मैं प्रयोगात्मक आवाज़ से प्रवेश की अनुमति देती या देता हूँ। तीन रिकॉर्डिंग से तीस दिन तक एन्क्रिप्टेड प्रोफ़ाइल रहेगी। आगे आवाज़ की तुलना और नए कोड की जाँच होगी। नकल, पुरानी रिकॉर्डिंग या नकली आवाज़ स्वीकार हो सकती है; यह पक्की सुरक्षा नहीं है। प्रोफ़ाइल यहाँ हटा सकते हैं। आवाज़ इसी सर्वर पर संसाधित होकर हटती है, मॉडल प्रशिक्षण में नहीं जाती।'},
+ 'as-IN':{pinChoice:'পিনৰে প্ৰৱেশ',voiceChoice:'মাতেৰে প্ৰৱেশ',ready:'মাতেৰে প্ৰৱেশ সক্ৰিয়। প্ৰফাইল ত্ৰিশ দিনত শেষ হ’ব; ইয়াত আঁতৰাব পাৰে।',needs:'মাতেৰে প্ৰৱেশৰ বাবে সন্মতি দি তিনিটা নতুন নমুনা ৰেকৰ্ড কৰক। পুৰণি গৱেষণাৰ নমুনাৰ বাবে নতুন সন্মতি লাগে।',consent:'পৰীক্ষামূলক মাতেৰে প্ৰৱেশৰ সন্মতি দিছোঁ। তিনিটা ৰেকৰ্ডিংৰ পৰা এনক্ৰিপ্টেড প্ৰফাইল ত্ৰিশ দিনলৈ থাকিব। পাছত মাত মিলোৱা আৰু নতুন কোড পৰীক্ষা কৰা হ’ব। নকল, পুনৰ বজোৱা বা কৃত্ৰিম মাতো গ্ৰহণ হ’ব পাৰে; ই নিশ্চিত সুৰক্ষা নহয়। ইয়াত প্ৰফাইল আঁতৰাব পাৰোঁ। অডিঅ’ এই চাৰ্ভাৰত প্ৰক্ৰিয়া কৰি আঁতৰোৱা হ’ব, মডেল প্ৰশিক্ষণত নহয়।'},
+ 'te-IN':{pinChoice:'పిన్‌తో ప్రవేశం',voiceChoice:'వాయిస్ ప్రవేశం',ready:'వాయిస్ ప్రవేశం ప్రారంభమైంది. ప్రొఫైల్ ముప్పై రోజుల్లో ముగుస్తుంది; ఇక్కడ తొలగించవచ్చు.',needs:'వాయిస్ ప్రవేశానికి అంగీకరించి మూడు కొత్త నమూనాలు రికార్డ్ చేయండి. పాత పరిశోధన ప్రొఫైల్‌కు కొత్త అనుమతి కావాలి.',consent:'ప్రయోగాత్మక వాయిస్ ప్రవేశానికి అంగీకరిస్తున్నాను. మూడు రికార్డింగ్‌లతో ముప్పై రోజుల వరకు ఎన్‌క్రిప్ట్ చేసిన ప్రొఫైల్ ఉంటుంది. తరువాత వాయిస్ పోలిక, కొత్త కోడ్ తనిఖీ జరుగుతుంది. అనుకరణ, పాత రికార్డింగ్ లేదా కృత్రిమ వాయిస్ కూడా అంగీకరించవచ్చు; ఇది నిర్ధారిత భద్రత కాదు. ఇక్కడ తొలగించవచ్చు. ఆడియో ఈ సర్వర్‌లో ప్రాసెస్ చేసి తొలగిస్తారు; మోడల్ శిక్షణకు వాడరు.'}
   };
   for(const [lang,copy] of Object.entries(voiceLabels))Object.assign(labels[lang],copy);
   const wording=()=>labels[$('accountLanguage').value]||labels['en-IN'];
@@ -33,7 +33,6 @@ window.saatiAccountReady = new Promise(resolve => {
     ne:['साथीमा स्वागत छ','नाम (ऐच्छिक)','खाता नम्बर','तपाईंको गोप्य पिन','पिन फेरि लेख्नुहोस्','खाता खोल्नुहोस्','साइन इन गर्नुहोस्','अगाडि बढ्नुहोस्']
   };
   let who, entryChoice='pin',busy=false, stream, recorder, chunks=[], clips=[], recordingTimer, requestingMic=false, sessionTimer;
-  let accountChecked=false;
   const message=text=>{$('accountMessage').textContent=text;};
   const pinMessage=text=>{$('pinMessage').textContent=text;};
   function controls(){
@@ -125,7 +124,7 @@ window.saatiAccountReady = new Promise(resolve => {
     if(busy||requestingMic||!$('voiceConsent').checked||clips.length>=3)return;
     requestingMic=true;controls();
     try{
-      stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true},video:false});
+      stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});
       if(document.hidden||!$('voiceConsent').checked){stopMic();return;}
       const types=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'];
       const mimeType=types.find(x=>MediaRecorder.isTypeSupported(x));
@@ -174,7 +173,7 @@ window.saatiAccountReady = new Promise(resolve => {
     $('accountTools').hidden=false;resolve({voice_enrolled:who.voice_enrolled,entry_path:who.entry_path});
   }
   function chooseEntry(choice){
-    if(busy)return;
+    if(busy||(choice==='voice'&&document.body?.dataset?.hosted))return;
     const fromVoice=entryChoice==='voice'&&choice==='pin';
     const voiceNumber=fromVoice?digits($('voiceAccountNumber').value):'';
     entryChoice=choice;window.saatiStopGuidance?.();window.saatiVoiceLogin?.cancel();
@@ -188,12 +187,8 @@ window.saatiAccountReady = new Promise(resolve => {
       $('accountPin').focus?.();
     }
     message('');controls();window.saatiVoiceLogin?.render();
-    if(choice==='voice')window.saatiArmVoiceSignIn();
   }
   window.saatiAcceptVoiceLogin=info=>{who=info;$('accountNumber').value=who.account_number||'';try{window.localStorage.setItem('saati-account-number',who.account_number);}catch(_){}signedIn();};
-  window.saatiArmVoiceSignIn=()=>{
-    if(accountChecked&&!who?.signed_in&&entryChoice==='voice')window.saatiVoiceLogin?.schedule?.();
-  };
   $('choosePin').onclick=()=>chooseEntry('pin');$('chooseVoice').onclick=()=>chooseEntry('voice');
   $('askSignInMethod').onclick=()=>{
     window.saatiStopGuidance?.();
@@ -217,7 +212,8 @@ window.saatiAccountReady = new Promise(resolve => {
   $('accountNumber').value=remembered;setMode(authMode);
   $('accountPin').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();pinAuth(authMode);}};
   $('accountPinConfirm').onkeydown=$('accountPin').onkeydown;
-  if(!document.body?.dataset?.hosted)chooseEntry('voice');
+  $('chooseVoice').hidden=Boolean(document.body?.dataset?.hosted);
+  if(remembered&&!document.body?.dataset?.hosted)chooseEntry('voice');
   fetch('/api/account').then(r=>r.json()).then(info=>{
     if(info.error){
       $('pinForm').hidden=true;
@@ -226,8 +222,6 @@ window.saatiAccountReady = new Promise(resolve => {
       message(info.error);
       return;
     }
-    accountChecked=true;
     if(info.signed_in){who=info;signedIn();return;}
-    window.saatiArmVoiceSignIn();
   }).catch(()=>message('Could not connect. Please refresh.'));
 });

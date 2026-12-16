@@ -8,6 +8,7 @@ async function setup(reject=false,remembered='',alreadySignedIn=false,deviceMode
     return els.get(id);
   };
   $('speakerSetup').hidden=true;
+  $('voiceLogin').hidden=true;
   const credential={id:'credential',rawId:new Uint8Array([1,2]).buffer,type:'public-key',response:{clientDataJSON:new Uint8Array([1]).buffer,authenticatorData:new Uint8Array([2]).buffer,signature:new Uint8Array([3]).buffer,userHandle:new Uint8Array([4]).buffer,attestationObject:new Uint8Array([5]).buffer,getTransports:()=>['internal']}};
   const navigator={credentials:{async create(opts){calls.push({browser:'create',opts});if(deviceMode==='cancel')throw Error('cancelled');return credential;},async get(opts){calls.push({browser:'get',opts});if(deviceMode==='cancel')throw Error('cancelled');return credential;}}};
   const window={location:{origin:'http://localhost:8001'},localStorage:{getItem:key=>stored.get(key)||null,setItem:(key,value)=>stored.set(key,value)},addEventListener(){},PublicKeyCredential:{isUserVerifyingPlatformAuthenticatorAvailable:async()=>deviceMode!=='none'}};
@@ -67,13 +68,14 @@ async function setup(reject=false,remembered='',alreadySignedIn=false,deviceMode
     const voice=await setup(false,'87654321');voice.$('accountLanguage').value=locale;voice.$('accountLanguage').onchange();
     let introductions=0;
     voice.window.saatiVoiceLogin={cancel(){},render(){},schedule(){introductions++;}};
-    voice.$('chooseVoice').onclick();assert.equal(introductions,1);assert.equal(voice.$('pinForm').hidden,true);assert.equal(voice.$('voiceLogin').hidden,false);
+    voice.$('chooseVoice').onclick();assert.equal(introductions,0,'switching tabs alone must not begin voice capture');assert.equal(voice.$('pinForm').hidden,true);assert.equal(voice.$('voiceLogin').hidden,false);
     assert.equal(voice.$('voiceAccountNumber').value,'87654321');
     assert.equal(voice.calls.filter(x=>x.path==='/api/account/pin').length,0);
     voice.$('choosePin').onclick();assert.equal(voice.$('pinForm').hidden,false);assert.equal(voice.$('voiceLogin').hidden,true);
   }
   const fallback=await setup(false,'');
-  assert.equal(fallback.$('voiceLogin').hidden,false);
+  assert.equal(fallback.$('voiceLogin').hidden,true,'new visitors start with PIN registration');
+  fallback.$('chooseVoice').onclick();
   fallback.$('voiceAccountNumber').value='१२३४५६७८';
   fallback.$('choosePin').onclick();
   assert.equal(fallback.$('accountNumber').value,'12345678','carry the account number to PIN sign-in');

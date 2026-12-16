@@ -3,7 +3,7 @@
 (() => {
   const scripts = {
     'en-IN': {
-      enroll: [['Your account is signed in. Voice comparison is optional and experimental.'], ['With your permission, record three different short sentences. Recordings are discarded after processing. An encrypted voice profile stays for up to thirty days and you can remove it here.', 'voiceConsent'], ['You can also continue using your PIN without enrolling your voice.', 'accountContinue']],
+      enroll: [['Your account is signed in. Voice comparison is optional and still being tested.'], ['With your permission, record three different short sentences. Recordings are discarded after processing. An encrypted voice profile stays for up to thirty days and you can remove it here.', 'voiceConsent'], ['You can also continue using your PIN without enrolling your voice.', 'accountContinue']],
       account: [['Hello, I’m Saathi. Keep your four digit PIN private. Never say it aloud.'], ['If this is your first visit, choose Create account with a four digit PIN.', 'pinRegister'], ['If you already have an account, choose Sign in with a four digit PIN.', 'pinLogin']],
       home: [["Welcome. How can I help you today?"], ["Choose this to check your previous products and recorded sales.", "taskStats"], ["Choose this to sell a new product. I will ask for its details one at a time.", "taskSell"], ["Choose this for another question, including raw material prices.", "taskOther"]],
       chat: [['Tell me about your product or ask a question about selling.'], ['To ask by voice, tap this microphone.', 'mic']]
@@ -46,7 +46,7 @@
   };
   const language = () => !document.querySelector('#accountGate').hidden ? document.querySelector('#accountLanguage').value : (document.querySelector('#welcome').hidden ? document.querySelector('#voiceLanguage').value : document.querySelector('#startLanguage').value) || 'en-IN';
   const words = () => labels[language()] || labels['en-IN'];
-  const screen = () => !document.querySelector('#accountGate').hidden ? (!document.querySelector('#speakerSetup').hidden?'enroll':!document.querySelector('#voiceLogin').hidden?'voiceLogin':'account') : document.querySelector('#welcome').hidden ? 'chat' : 'home';
+  const screen = () => !document.querySelector('#accountGate').hidden ? (!document.querySelector('#speakerSetup').hidden?'enroll':!document.querySelector('#voiceLogin').hidden?'voiceLogin':'account') : document.querySelector('#welcome').hidden ? (document.getElementById('productJourney')?.hidden===false?'journey':'chat') : 'home';
   function clearHighlight() { highlighted?.classList.remove('spoken-highlight'); highlighted = null; }
   function stop() {
     run++; active = false; controller?.abort(); controller = undefined;
@@ -55,11 +55,11 @@
     if (url) URL.revokeObjectURL(url); url = undefined;
     clearHighlight(); repeat.textContent = words()[0]; repeat.setAttribute('aria-pressed', 'false');
   }
-  async function narrate(page = screen()) {
+  async function narrate(page = screen(), customSegments) {
     stop(); lastGuidancePage=page;note.textContent = '';
-    const locale = language(), segments = scripts[locale]?.[page];
-    if (!segments) { note.textContent = 'Spoken guidance currently supports English, Hindi, Assamese and Telugu.'; return; }
-    if (document.hidden || !['/','/home'].includes(window.location.pathname)) return;
+    const locale = language(), segments = customSegments || (page==='journey'?window.saatiJourney?.description():scripts[locale]?.[page]);
+    if (!segments?.length) { note.textContent = 'Spoken guidance currently supports English, Hindi, Assamese and Telugu.'; return; }
+    if (document.hidden || (!['/','/home'].includes(window.location.pathname) && !(page==='journey' && /^\/listing\/[a-f0-9]{32}$/.test(window.location.pathname)))) return;
     active = true; repeat.textContent = words()[1]; repeat.setAttribute('aria-pressed', 'true');
     const version = run;let finished=false;
     try {
@@ -100,6 +100,13 @@
     } finally { if (version === run) stop(); else finished=undefined; }
     return finished;
   }
+  window.saatiJourneyGuide=async()=>{
+    const segments=window.saatiJourney?.description();if(!segments?.length)return;
+    const shouldResume=mode==='voice'&&voiceOn;
+    pauseVoice();
+    const finished=await narrate('journey',segments);
+    if(finished&&shouldResume&&mode==='voice'&&!document.querySelector('#productJourney').hidden)resume();
+  };
   window.saatiPhotoGuide=async()=>{
     if(!state.photo_preview||state.stage!=='photo')return;
     const shouldResume=mode==='voice'&&(voiceOn||resumeAfterCamera);
@@ -143,5 +150,5 @@
   repeat.textContent = words()[0];
   toolbar.hidden = !['/','/home'].includes(window.location.pathname);
 
-  window.saatiReady.then(() => { if(ready) narrate('home'); }).catch(() => { note.textContent = words()[3]; });
+  window.saatiReady.then(() => { if(ready) narrate(screen()); }).catch(() => { note.textContent = words()[3]; });
 })();
