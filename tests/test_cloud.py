@@ -37,6 +37,22 @@ class CloudCompatibility(unittest.TestCase):
             self.assertEqual(result.json['path'],'/marketplace?q=bamboo+basket&sort=low')
             self.assertEqual(client.get('/',base_url='https://wrong.test').status_code,421)
 
+    def test_only_known_vercel_preview_host_can_override_production_origin(self):
+        from flask import Flask
+        application=Flask(__name__)
+        settings={'SAATI_ORIGIN':'https://production.test','VERCEL':'1',
+                  'VERCEL_URL':'build.vercel.app','VERCEL_BRANCH_URL':'branch.vercel.app',
+                  'VERCEL_ENV':'preview'}
+        with patch.dict(os.environ,settings):
+            for host in ('build.vercel.app','branch.vercel.app'):
+                with application.test_request_context(base_url='https://'+host):
+                    self.assertEqual(accounts.origin(),'https://'+host)
+            with application.test_request_context(base_url='https://unknown.vercel.app'):
+                self.assertEqual(accounts.origin(),'https://production.test')
+            with patch.dict(os.environ,{'VERCEL_ENV':'production'}):
+                with application.test_request_context(base_url='https://build.vercel.app'):
+                    self.assertEqual(accounts.origin(),'https://production.test')
+
     def test_hosted_profile_key_survives_worker_temp_directories(self):
         with patch.dict(os.environ,{'VERCEL':'1','DATABASE_URL':'postgresql://fixture','SAATI_PIN_SECRET':'fixture-secret-'+'x'*32}),tempfile.TemporaryDirectory() as a,tempfile.TemporaryDirectory() as b:
             encrypted=speaker_service.encrypt({'fixture':'no-biometric-data'},'account',a)
