@@ -659,3 +659,33 @@ On a server with the local speech and speaker models installed, choose **Voice s
 **Sell a new product** shows five illustrated steps for details, cost and quantity, photo, selling price, and review and publication. The tracker uses the saved workflow state and stays hidden during other tasks. **Hear my progress** reads the current step in English, Hindi, Assamese or Telugu through the speech service. Voice sign-in, the tracker and its narration use no Lyzr calls. The regular assistant and listing workflow keep their existing configuration.
 
 The lightweight Vercel build offers PIN sign-in. Voice sign-in requires running the model-equipped server.
+
+### Verify voice sign-in on Vercel
+
+The default Vercel build includes the visual journey and its prerecorded
+four-language progress audio. It uses the same saved draft and approval stages
+as the local app. The sign-in build is opt-in because the voice models and CPU
+libraries exceed the standard Python function package limit.
+
+For a **Preview** deployment, set `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` and
+`SAATI_VERCEL_VOICE=1` in Vercel Project Settings → Environment Variables, then
+redeploy. Keep Fluid Compute enabled. The setting requires eligibility for
+[Vercel Large Functions](https://vercel.com/changelog/vercel-functions-can-now-be-up-to-5-gb-in-package-size).
+The build installs CPU inference dependencies and checksum-verifies the same
+Whisper, Silero, WeSpeaker and SraVaani files used locally. It fails clearly if
+any required files cannot be installed. Speech sign-in and progress use no Lyzr
+requests. PIN login and other assistant routes retain their existing providers.
+
+Use a preview test account backed by a test database. Enroll three fresh clips
+after PIN sign-in, sign out, and sign in with a fresh spoken code. Check
+English, Hindi, Assamese and Telugu, including a cold start, bad code and three
+failed attempts. Measure memory and latency before enabling these settings for
+Production. The regional model in particular may exceed the smallest function
+memory allocation. Voice and PIN enrollment use the same server and encrypted
+account storage. An account or profile created on the local SQLite setup is
+separate from the one on Vercel.
+
+The progress MP3s are generated from `saatiJourney.clips(locale)` in
+`static/journey.js`. When editing these spoken phrases, regenerate the
+corresponding four-language MP3s using `speech_service.synthesize` and the
+prototype's MMS checkpoints.

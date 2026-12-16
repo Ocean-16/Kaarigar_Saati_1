@@ -165,7 +165,7 @@
   return start();
  }
  async function start(){
-  if(busy||playing||capture||!consent()||$('voiceLogin').hidden||document.body?.dataset?.hosted)return;
+  if(busy||playing||capture||!consent()||$('voiceLogin').hidden||document.body?.dataset?.voiceSignin==='unavailable')return;
   const number=accountNumber();
   if(!/^\d{8}$/.test(number)){message(w().account_error);$('voiceAccountNumber').focus?.();return;}
   cancel();busy=true;render();const current=job;

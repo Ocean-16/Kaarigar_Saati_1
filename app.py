@@ -37,6 +37,14 @@ from dataclasses import asdict
 from material_market import configured as material_search_configured
 
 ROOT=Path(__file__).resolve().parent
+VOICE_BUNDLE=ROOT/'hosted_voice_bundle'
+HOSTED_VOICE=HOSTED and (VOICE_BUNDLE/'ready').is_file()
+if HOSTED_VOICE:
+    sys.path.append(str(VOICE_BUNDLE/'packages'))
+    os.environ['SAATI_VOICE_MODELS']=str(VOICE_BUNDLE/'models')
+    os.environ.setdefault('OMP_NUM_THREADS','1')
+    os.environ.setdefault('MKL_NUM_THREADS','1')
+    os.environ.setdefault('HF_HUB_OFFLINE','1')
 if not HOSTED:
     load_dotenv(ROOT/'.env')
 POSTGRES=HOSTED and bool(os.getenv('DATABASE_URL','').strip())
@@ -427,6 +435,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not who: return self.send(401,{'error':'Sign in to your account first.'})
                 account=who['id']
                 if path=='/api/speaker/revoke':
+                    if POSTGRES:db.lock('voice-profile:'+account)
                     speaker_service.revoke(db,account)
                     db.execute("DELETE FROM access_login_grants WHERE account=? AND method='voice_experimental'",(account,))
                     return self.send(200,{'voice_enrolled':False})
@@ -445,6 +454,7 @@ class Handler(BaseHTTPRequestHandler):
                 profile=speaker_service.enroll(body.get('recordings'),account,notice=body['notice'])
                 encrypted=speaker_service.encrypt(asdict(profile),account,DATA)
                 with LOCK,connect() as db:
+                    if POSTGRES:db.lock('voice-profile:'+account)
                     current=accounts.account(db,self.sid)
                     if not current or current['id']!=account: return self.send(401,{'error':'Sign in again.'})
                     if speaker_service.revision(db,account)!=consent_revision:
@@ -487,6 +497,8 @@ class Handler(BaseHTTPRequestHandler):
         if HOSTED and typ.startswith('text/html'):
             if isinstance(body,bytes): body=body.decode('utf-8')
             body=re.sub(r'<body(?=[\s>])','<body data-hosted="true"',body,count=1)
+        if HOSTED and typ.startswith('text/html') and not HOSTED_VOICE:
+            body=re.sub(r'<body(?=[\s>])','<body data-voice-signin="unavailable"',body,count=1)
         if not HOSTED and sys.platform=='darwin' and typ.startswith('text/html'):
             if isinstance(body,bytes): body=body.decode('utf-8')
             body=re.sub(r'<body(?=[\s>])','<body data-local-telugu="true"',body,count=1)
@@ -510,6 +522,10 @@ class Handler(BaseHTTPRequestHandler):
         if path in PUBLIC_FILES:
             asset=ROOT/'static'/('index.html' if path=='/' else path[1:])
             return self.send(200,asset.read_bytes(),PUBLIC_TYPES[asset.suffix])
+        if re.fullmatch(r'/assets/journey-(?:en|hi|as|te)-IN-[a-z0-9-]+\.mp3',path):
+            asset=ROOT/'static'/path.lstrip('/')
+            if asset.is_file():return self.send(200,asset.read_bytes(),'audio/mpeg',cache_control='public, max-age=3600')
+            return self.send(404,{'error':'Guidance audio unavailable.'})
         if re.fullmatch(r'/assets/(?:fonts/)?[A-Za-z0-9_-]+\.(?:png|jpg|woff2|txt)',path):
             asset=ROOT/'static'/path.lstrip('/')
             if not asset.is_file():return self.send(404,{'error':'Asset unavailable.'})
@@ -592,15 +608,17 @@ class Handler(BaseHTTPRequestHandler):
         origin=self.headers.get('Origin')
         if origin and origin!=accounts.origin(): return self.send(403,{'error':'Please open Saati directly in your browser.'})
         if self.headers.get('Sec-Fetch-Site')=='cross-site': return self.send(403,{'error':'Please open Saati directly.'})
-        if HOSTED and (path.startswith('/api/speaker/') or path in ('/api/access/recording','/api/voice-login/start','/api/voice-login/verify','/api/transcribe')):
-            return self.send(503,{'error':'Speech and speaker models are unavailable on this hosted demo. Use PIN sign-in or typed chat. No voice trial was used.'})
+        voice_login=path in {'/api/voice-login/start','/api/voice-login/verify','/api/speaker/enroll','/api/speaker/check'}
+        if HOSTED and (path in {'/api/access/recording','/api/transcribe'} or
+                       (voice_login and not HOSTED_VOICE)):
+            return self.send(503,{'error':'Voice processing is unavailable on this deployment. Use PIN sign-in. No voice trial was used.'})
         if not self.storage_ready(): return
         self.sid=self.session()
         with connect() as db:
             who=accounts.account(db,self.sid)
             self.actor=who["id"] if who else None
         if path in {'/api/voice-login/start','/api/voice-login/verify'}:
-            return voice_signin.handle(self,path,connect,LOCK,DATA)
+            return voice_signin.handle(self,path,connect,LOCK,DATA,hosted=HOSTED)
         if path.startswith('/api/account/') or path.startswith('/api/speaker/'):
             return self.identity_route(path)
         if path!='/api/speech' and not self.actor:

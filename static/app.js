@@ -364,6 +364,7 @@ function applyVoiceControl(action){
  }
  return false;
 }
+let startingProduct=false;
 function selectTaskContext(text){
  const task={'sell a new product':'product','continue my product':'product','check product stats':'records','other questions':'questions','raw material prices':'materials','my listings':'records'}[text.trim().toLowerCase()];
  if(task){state={...state,active_task:task};if(task==='product')delete state.conversation_mode;renderProductJourney();}
@@ -389,7 +390,13 @@ function send(t,extra={}){
   }
  }
  const photoAction=window.saatiPhotos?.command(t,extra);if(photoAction)return photoAction;
- if(t.trim())return request('/api/chat',{message:t.trim(),...extra});return Promise.resolve(false)}
+ if(!t.trim())return Promise.resolve(false);
+ if(t.trim().toLowerCase()==='sell a new product'&&state.stage==='chat'&&ready&&!busy&&!voiceTranscribing){
+  startingProduct=true;
+  return request('/api/chat',{message:t.trim(),...extra}).finally(()=>{startingProduct=false;renderProductJourney();});
+ }
+ return request('/api/chat',{message:t.trim(),...extra});
+}
 function choose(m,listenNow=false,remember=true,quiet=false){if(!ready)return;if(remember&&!$('welcome').hidden)rememberScreen('conversation',m);mode=m;$('welcome').hidden=true;$('conversation').hidden=false;$('sidebar').hidden=false;$('voiceInfo').hidden=m!=='voice';$('voiceLanguageLabel').hidden=m!=='voice';$('voiceControls').hidden=m!=='voice';$('modeLabel').textContent=m==='voice'?'Voice conversation':'Chat mode';$('switchMode').textContent=m==='voice'?'Switch to chat':'Switch to voice';if(m==='chat')pauseVoice();render();
  if(quiet){pauseVoice();updateNavigation();return;}
  if(!chosen&&!state.photo_preview&&!$('camera').srcObject&&askCameraPermission()){
@@ -454,7 +461,7 @@ function rememberScreen(screen,nextMode=mode,replace=false){
 }
 function renderProductJourney(){
  const listing=$('listingPage');
- window.saatiJourney?.render(state,{locale:selected(),visible:ready&&(listingView?!!(listing&&!listing.hidden&&listing.dataset?.publishedId):($('welcome').hidden&&!$('conversation').hidden)),publishedId:listingView?listing?.dataset?.publishedId:null,busy:busy||voiceTranscribing||!!recognition});
+ window.saatiJourney?.render(state,{locale:selected(),visible:ready&&(listingView?!!(listing&&!listing.hidden&&listing.dataset?.publishedId):($('welcome').hidden&&!$('conversation').hidden)),publishedId:listingView?listing?.dataset?.publishedId:null,starting:!listingView&&startingProduct&&busy,busy:busy||voiceTranscribing||!!recognition});
 }
 function updateNavigation(){
  const back=$('navBack');if(back)back.hidden=!ready||(!listingView&&!$('welcome').hidden);
