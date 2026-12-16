@@ -873,3 +873,21 @@ make_app(Handler, app=app)
 
 if __name__=='__main__':
     main()
+
+# Read-only verification endpoint for this Git branch's preview.
+@app.get('/__voice_preview_ready')
+def voice_preview_status():
+    if not HOSTED_VOICE:
+        return {'voice_ready':False},503
+    expected = (
+        *('ctc/'+lang+'/model.int8.onnx' for lang in ('en','hi','as','te')),
+        'ctc/tokens.txt','ctc/en/tokens.txt','authenticity/manifest.json',
+        'authenticity/vad/model.onnx','authenticity/speaker/model.onnx',
+    )
+    bundled = all((VOICE_BUNDLE/'models'/name).is_file() for name in expected)
+    import kaldi_native_fbank
+    import sherpa_onnx
+    from voice_prompt import challenge_prompt
+    outputs = all(challenge_prompt('9027',lang).startswith(b'RIFF')
+                  for lang in ('en-IN','hi-IN','as-IN','te-IN'))
+    return {'voice_ready': bundled and outputs, 'prompts':outputs}
