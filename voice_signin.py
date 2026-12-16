@@ -43,7 +43,7 @@ def fail(db,row,now):
             'locked':attempts>=MAX_ATTEMPTS,'reason':'not_verified',
             'error':'Voice sign-in was not verified. Try a fresh recording, or use PIN sign-in.'}
 
-def handle(handler,path,connect,lock,data_dir):
+def handle(handler,path,connect,lock,data_dir,*,hosted=False):
     sid=handler.sid;claimed=None
     try:
         length=int(handler.headers.get('Content-Length','0'))
@@ -55,6 +55,7 @@ def handle(handler,path,connect,lock,data_dir):
             return handler.send(400,{'error':'Please agree to experimental voice sign-in before recording.'})
         now=time.time()
         with lock,connect() as db:
+            if hosted:db.lock('voice-session:'+sid)
             if accounts.account(db,sid):return handler.send(409,{'error':'Sign out before choosing another sign-in method.'})
             if path.endswith('/start'):
                 number=accounts.numeric(body.get('account_number'),8)
@@ -62,6 +63,9 @@ def handle(handler,path,connect,lock,data_dir):
                 secret=accounts.pin_pepper(data_dir)
                 ip_scope='ip:'+hmac.digest(secret,ip.encode(),'sha256').hex()
                 scope='account:'+hmac.digest(secret,number.encode(),'sha256').hex()
+                if hosted:
+                    db.lock('voice-limit:'+ip_scope)
+                    db.lock('voice-limit:'+scope)
                 starts=db.execute('SELECT * FROM voice_signin_starts WHERE scope=?',(ip_scope,)).fetchone()
                 count=starts['count'] if starts and starts['until']>now else 0
                 if count>=15:return handler.send(429,{'error':'Too many voice requests. Wait a minute, or use PIN.'})
@@ -83,6 +87,9 @@ def handle(handler,path,connect,lock,data_dir):
             row=db.execute('SELECT * FROM voice_signins WHERE session=?',(sid,)).fetchone()
             if not row or row['challenge']!=body['challenge_id'] or row['expires']<=now:
                 return handler.send(409,{'reason':'expired_challenge','error':'This voice code expired or was used. Start again.'})
+            if hosted:
+                db.lock('voice-limit:'+row['ip_scope'])
+                db.lock('voice-limit:'+row['scope'])
             if limit(db,row['scope'],now)>=MAX_ATTEMPTS or limit(db,row['ip_scope'],now)>=30:
                 return handler.send(429,{'error':'Voice sign-in is paused. Use PIN or try again after fifteen minutes.','locked':True})
             if row['processing']:return handler.send(409,{'error':'This recording is already being checked.'})
@@ -97,6 +104,9 @@ def handle(handler,path,connect,lock,data_dir):
         if not raw or len(raw)>3*1024*1024:raise ValueError('Use a recording under 3 MB.')
         fingerprint=hashlib.sha256(raw).hexdigest()
         with lock,connect() as db:
+            if hosted:
+                db.lock('voice-limit:'+row['ip_scope'])
+                db.lock('voice-limit:'+row['scope'])
             if db.execute('SELECT 1 FROM voice_signin_replays WHERE account=? AND fingerprint=? AND expires>?',
                           (row['account'],fingerprint,time.time())).fetchone():
                 return handler.send(200,fail(db,row,time.time()))
@@ -114,6 +124,11 @@ def handle(handler,path,connect,lock,data_dir):
         score=assessment.get('similarity');cutoff=threshold()
         matched=digits==row['code'] and isinstance(score,(int,float)) and not isinstance(score,bool) and math.isfinite(score) and score>=cutoff
         with lock,connect() as db:
+            if hosted:
+                db.lock('voice-session:'+sid)
+                db.lock('voice-limit:'+row['ip_scope'])
+                db.lock('voice-limit:'+row['scope'])
+                db.lock('voice-profile:'+row['account'])
             latest=db.execute('SELECT * FROM voice_signins WHERE session=?',(sid,)).fetchone()
             active=speaker_service.profile(db,row['account'],data_dir)
             if not latest or latest['challenge']!=claimed or latest['expires']<=time.time():
@@ -122,7 +137,10 @@ def handle(handler,path,connect,lock,data_dir):
                 return handler.send(409,{'error':'Voice enrollment changed or expired. Sign in with PIN to enroll again.'})
             if limit(db,row['scope'],time.time())>=MAX_ATTEMPTS or limit(db,row['ip_scope'],time.time())>=30:
                 return handler.send(429,{'error':'Voice sign-in is paused. Use PIN instead.','locked':True})
-            db.execute('INSERT INTO voice_signin_replays VALUES(?,?,?)',(row['account'],fingerprint,time.time()+86400))
+            recorded=db.execute('INSERT INTO voice_signin_replays VALUES(?,?,?) ON CONFLICT DO NOTHING',
+                                (row['account'],fingerprint,time.time()+86400))
+            if not recorded.rowcount:
+                return handler.send(200,fail(db,row,time.time()))
             if not matched:
                 failure = fail(db, row, time.time())
                 failure['heard_digits'] = digits

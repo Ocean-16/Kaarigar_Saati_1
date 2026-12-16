@@ -63,14 +63,16 @@
     active = true; repeat.textContent = words()[1]; repeat.setAttribute('aria-pressed', 'true');
     const version = run;let finished=false;
     try {
-      for (const [text, target] of segments) {
+      for (const [text, target, clip] of segments) {
         if (version !== run) return;
         const key = locale + text;
         let audio = cache.get(key);
         if (!audio) {
           controller = new AbortController();
-          const response = await fetch('/api/speech', { method: 'POST', signal: controller.signal,
-            headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text, language: locale}) });
+          const response = page==='journey'&&clip
+            ? await fetch('/assets/journey-'+locale+'-'+clip+'.mp3', {signal:controller.signal})
+            : await fetch('/api/speech', {method:'POST', signal:controller.signal,
+                headers:{'Content-Type':'application/json'}, body:JSON.stringify({text,language:locale})});
           if (!response.ok) throw new Error('Speech request failed');
           audio = await response.blob();
           if (version !== run) return;

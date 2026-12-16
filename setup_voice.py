@@ -6,7 +6,6 @@ from pathlib import Path
 import shutil
 from tempfile import NamedTemporaryFile
 
-import requests
 
 ROOT = Path(os.getenv('SAATI_VOICE_MODELS', '.models'))
 BASE_HASH = 'ed3a0b6b1c0edf879ad9b11b1af5a0e6ab5db9205f891f668f8b0e6c6326e34e'
@@ -33,6 +32,8 @@ def matches(path, digest):
 
 
 def install(name, url, digest):
+    import requests
+
     dest = ROOT / name
     if dest.exists():
         if matches(dest, digest):

@@ -12,7 +12,7 @@ def root():
     return Path(os.environ.get('SAATI_VOICE_MODELS','.models'))
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=1 if os.getenv('VERCEL')=='1' else 2)
 def whisper_model(name):
     import whisper
     path=root()/'whisper'/(name+'.pt')
@@ -21,12 +21,16 @@ def whisper_model(name):
     if not path.is_file():
         path=root()/'whisper'/'base.pt'
     if not path.is_file(): raise RuntimeError('Local recognition model is missing.')
+    if os.getenv('VERCEL')=='1':
+        regional_model.cache_clear()
     return whisper.load_model(str(path),device='cpu')
 
 
 @lru_cache(maxsize=1)
 def regional_model():
     from transformers import AutoModel
+    if os.getenv('VERCEL')=='1':
+        whisper_model.cache_clear()
     folder=root()/'asr'
     if not (folder/'model-asr.fp16.ts').is_file(): raise RuntimeError('Local regional recognition model is missing.')
     # Reuse the previously downloaded/pinned local SraVaani wrapper and assets.
@@ -117,7 +121,7 @@ def transcribe(encoded,language,*,purpose='code'):
         if float(np.sqrt(np.mean(samples.astype('float64')**2)))<0.0001:return ''
         samples=resample_audio(samples,rate,16000)
         if (SileroVAD().analyze(samples,16000).speech_duration_seconds or 0)<0.25:return ''
-        torch.set_num_threads(4)
+        torch.set_num_threads(1 if os.getenv('VERCEL')=='1' else 4)
         code=language.split('-')[0]
         if purpose=='message':return message_transcript(samples,code)
         if code=='as' or (code=='te' and (root()/'asr'/'model-asr.fp16.ts').is_file()):

@@ -1,5 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "flask",
-  "buildCommand": "VERCEL=1 python3 setup_vision.py"
+  "buildCommand": "VERCEL=1 python3 setup_vision.py && python3 setup_hosted_voice.py"
 }
