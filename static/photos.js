@@ -62,7 +62,7 @@
   return request('/api/photo/reject',{preview_id:state.photo_preview.id,...extra});
  }
  function command(text,extra){
-  if(state.conversation_mode==='questions'||state.stage!=='photo'||!state.photo_preview)return null;
+  if((window.saatiJourney?!window.saatiJourney.isProductContext(state):state.conversation_mode==='questions')||state.stage!=='photo'||!state.photo_preview)return null;
   const value=text.trim().toLocaleLowerCase().replace(/[.!?।]+$/,'');
   if([words().approve,'use enhanced','enhanced','enhanced photo','use enhanced photo','use the enhanced photo','yes','approve','confirm','use enhanced photos','हाँ','हां','जी हाँ','হয়','হয়','అవును'].includes(value))return approve('main',extra);
   if([words().keep,'original','original photo','use the original','use original photo','use the original photo','keep original','use original','मूल फोटो रखें','मूल फोटो ही रखें','মূল ফটো ৰাখক','అసలు ఫోటో ఉంచండి'].includes(value))return approve('original',extra);

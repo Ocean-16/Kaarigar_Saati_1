@@ -57,6 +57,7 @@ def uncertain(text):return bool(UNCERTAIN.fullmatch(text.strip()))
 def quick_question(text):return bool(CAPABILITIES.search(text) or uncertain(text) or re.fullmatch(r'help|hello|hi|hey|good morning|good evening|namaste|नमस्ते|मदद|मुझे मदद चाहिए|নমস্কাৰ|সহায় কৰক|నమస్కారం|సహాయం చేయండి',text.strip().rstrip('.!?।'),re.I))
 
 def answer(s,text,ai,sid,listings,sales):
+    s['active_task']='questions'
     if uncertain(text):return task_reply(s,copy(s,'uncertain'))
     if quick_question(text):return task_reply(s,copy(s,'capabilities'))
     if not ai.ready:return task_reply(s,copy(s,'offline'))
@@ -82,6 +83,7 @@ def answer(s,text,ai,sid,listings,sales):
 
 
 def resume(s):
+    s['active_task']='product'
     s.pop('conversation_mode',None)
     stage=s['stage']
     if stage.startswith('collect:'):

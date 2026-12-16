@@ -16,5 +16,5 @@ function renderTaskMenu(){
 for(const button of document.querySelectorAll('[data-task]'))button.onclick=async()=>{
  window.saatiStopGuidance?.();syncLang(document.getElementById('startLanguage').value);
  if(button.id==='taskStats')return openProductListings();
- choose('chat');await send(button.dataset.task);
+ selectTaskContext(button.dataset.task);choose('chat');await send(button.dataset.task);
 };

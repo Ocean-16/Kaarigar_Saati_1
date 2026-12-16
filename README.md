@@ -462,7 +462,7 @@ foreground accuracy across every product type.
 
 ### Direct sign-in flow and automatic code submission
 
-PIN signup/sign-in now grants access directly. The sign-in screen separately offers **Voice sign-in · experimental**, which checks a fresh spoken code and an enrolled speaker profile. Voice
+PIN signup/sign-in now grants access directly. The sign-in screen separately offers **Voice sign-in**, which checks a fresh spoken code and an enrolled speaker profile. Voice
 enrollment/comparison opens only through **My voice
 profile**; enrollment still requires explicit consent. An already signed-in
 session automatically restores on `/listings` and `/listing/<id>`, without a
@@ -608,7 +608,7 @@ Playback controls do not grant account access. PIN-only continuation is now avai
 
 ### PIN-only access and optional spoken code
 
-After a successful PIN sign-in or signup, the app opens directly. The separate **Voice sign-in · experimental** path checks a fresh spoken code against the account's enrolled voice without asking for PIN or a device credential. Older signed-in sessions may still see **Continue with PIN only** until their next sign-in. The choice screen does not generate a challenge, request microphone permission, synthesize code audio or compare a voice profile. Copy is available in English, Hindi, Assamese and Telugu. Speaking is not necessary to enter the app or publish through buttons and text.
+After a successful PIN sign-in or signup, the app opens directly. The separate **Voice sign-in** path checks a fresh spoken code against the account's enrolled voice without asking for PIN or a device credential. Older signed-in sessions may still see **Continue with PIN only** until their next sign-in. The choice screen does not generate a challenge, request microphone permission, synthesize code audio or compare a voice profile. Copy is available in English, Hindi, Assamese and Telugu. Speaking is not necessary to enter the app or publish through buttons and text.
 
 `POST /api/access/continue` only grants access to the currently authenticated account/session and cannot extend the login expiration. A `method` column on `access_login_grants` distinguishes `pin_only` from `voice_code`; old database grants migrate with the latter meaning. The schema migration preserves accounts, PIN hashes and saved listings. Sign-out removes the grant. Invalid PINs, PIN lockout, expired sessions, account isolation and origin checks remain enforced. Optional voice lockout blocks further voice attempts but does not block a correctly authenticated PIN-only session. PIN continuation neither clears voice failures nor claims that speech/identity was verified.
 
@@ -617,11 +617,11 @@ Choosing PIN-only during recording cancels the recorder, pending speech and tran
 
 ### PIN OR experimental voice-only sign-in
 
-The current interface has two alternatives: **PIN sign-in** opens the account directly; **Voice sign-in · experimental** uses an account number, a fresh four-digit spoken challenge and the enrolled speaker profile. There are no passkey/phone/QR prompts or browser credential calls in the interface. Legacy WebAuthn backend helpers remain for compatibility and regression tests; the app does not invoke them.
+The current interface has two alternatives: **PIN sign-in** opens the account directly; **Voice sign-in** uses an account number, a fresh four-digit spoken challenge and the enrolled speaker profile. There are no passkey/phone/QR prompts or browser credential calls in the interface. Legacy WebAuthn backend helpers remain for compatibility and regression tests; the app does not invoke them.
 
 Voice setup is done once from a valid PIN session: **My voice profile**, explicit experimental sign-in consent, and three different voice samples. The encrypted profile expires after at most thirty days. Older research-only profiles are not silently repurposed; they need enrollment with the new `voice-signin-prototype-v1` notice. A later voice-only sign-in does not submit the PIN or obtain a device credential. The account number identifies the claimed account, not a secret.
 
-`POST /api/voice-login/start` issues a short-lived, browser-bound random code without disclosing whether a voice profile exists. `POST /api/voice-login/verify` accepts audio, never a trusted client transcript/score. The server transcribes independently, checks the exact code and compares the recorded voice to the active, consented profile. The prototype cosine threshold is `VOICE_SIGNIN_THRESHOLD=0.75`; it is explicitly uncalibrated. **This is an experimental prototype authentication option, not production biometric security: imitation, synthetic speech or modified replay may pass.** Exact recording-file reuse is blocked; this is not general acoustic replay detection.
+`POST /api/voice-login/start` issues a short-lived, browser-bound random code without disclosing whether a voice profile exists. `POST /api/voice-login/verify` accepts audio, never a trusted client transcript/score. The server transcribes independently, checks the exact code and compares the recorded voice to the active, consented profile. The prototype cosine threshold defaults to `VOICE_SIGNIN_THRESHOLD=0.60`, a user-selected permissive setting for demonstrations; it is explicitly uncalibrated and may accept other speakers. This change has not been validated by a false-acceptance/false-rejection evaluation. **This is an experimental prototype authentication option, not production biometric security: imitation, synthetic speech or modified replay may pass.** Exact recording-file reuse is blocked; this is not general acoustic replay detection.
 
 No account session is issued until both checks pass. Success rotates the session cookie and creates a short-lived `voice_experimental` grant. Voice trials are capped at three per claimed account with a separate IP cap; refreshing or starting a new challenge does not reset failures. Permission/model errors do not spend a trial. PIN recovery remains independent. Expired/revoked profiles invalidate voice access, and replacing a profile deletes older voice grants. Voice sessions cannot label themselves as PIN verified, change sign-in credentials, or replace their voice enrollment without a PIN sign-in. The public code-only path cannot renew an experimental voice session.
 
@@ -651,3 +651,11 @@ Run `python -m unittest discover -s tests`, the `tests/test_*.js` Node scripts, 
 4. Keep the secret stable across deployments. Restore the original secret if the database key check fails. Earlier temporary SQLite accounts are not copied automatically. If upgrading an existing PostgreSQL database that used the old database URL as the PIN secret, plan a credential migration before switching secrets.
 
 New hosted account names use AES-256-GCM with a separate derived key and the account ID as authenticated data. PINs use salted scrypt and a keyed digest. The server signs session cookies. Account numbers are lookup identifiers. The application does not encrypt every database column or image. Configure backups and access controls with your database provider.
+
+### Using voice sign-in and the product journey
+
+On a server with the local speech and speaker models installed, choose **Voice sign-in**, allow recording, then select **Get a spoken code**. Saathi plays the code and opens the microphone after playback. You can also read the digits on screen and select **Record code** manually. A fresh recording is checked against the short-lived code and the saved voice profile. Use **My voice profile** after PIN sign-in to enroll. The prototype comparison can still reject the enrolled speaker.
+
+**Sell a new product** shows five illustrated steps for details, cost and quantity, photo, selling price, and review and publication. The tracker uses the saved workflow state and stays hidden during other tasks. **Hear my progress** reads the current step in English, Hindi, Assamese or Telugu through the speech service. Voice sign-in, the tracker and its narration use no Lyzr calls. The regular assistant and listing workflow keep their existing configuration.
+
+The lightweight Vercel build offers PIN sign-in. Voice sign-in requires running the model-equipped server.

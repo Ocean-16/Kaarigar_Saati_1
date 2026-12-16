@@ -1,4 +1,3 @@
-import tempfile
 import copy
 import os
 import tempfile
@@ -39,6 +38,19 @@ class TasksTests(unittest.TestCase):
                 self.assertEqual(s.get('_navigate'),'/listings')
                 self.assertEqual(s['product']['name'],'Basket')
 
+    def test_non_selling_contexts_preserve_draft_and_cannot_approve(self):
+        for language in COPY:
+            s=initial();s.update(language=language,stage='final_confirm',product={'name':'Basket','material':'Bamboo','story':'','cost':100,'quantity':2,'category':'Basket','price':200,'photo':'a'*32+'.jpg'})
+            before=copy.deepcopy(s['product']);published=[]
+            def send(text):return handle(s,text,Offline(),'test',[],[],published.append)
+            send('check product stats');self.assertEqual(s['active_task'],'records')
+            send('yes');self.assertEqual(s['stage'],'final_confirm');self.assertFalse(published)
+            send('other questions');self.assertEqual(s['active_task'],'questions')
+            send('raw material prices');self.assertEqual(s['active_task'],'materials')
+            self.assertEqual(s['product'],before)
+            send('continue my product');self.assertEqual(s['active_task'],'product');self.assertNotIn('conversation_mode',s)
+            self.assertEqual(s['product'],before)
+
     def test_real_saved_record_arithmetic_no_fake_sales(self):
         from assistant_tasks import stats
         s=initial()
@@ -58,6 +70,7 @@ class TasksTests(unittest.TestCase):
             search.assert_called_once();self.assertIn('not connected',reply)
             self.assertNotIn('material_request',s);self.assertEqual(s['product'],original)
             self.assertEqual(s['stage'],'collect:material')
+        self.send(s,'continue my product')
         self.send(s,'Bamboo');self.assertEqual(s['product']['material'],'Bamboo')
 
     def test_full_question_search_and_price_review_interruption(self):

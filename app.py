@@ -164,14 +164,14 @@ def restore_photos(db,owner,names):
 
 
 def state_view(s,ai):
-    return {'conversation_mode':s.get('conversation_mode','product'),'stage':s['stage'],'product':s['product'],'history':s['history'],'lyzr':getattr(ai,'configured',ai.ready),'vision_configured':vision_api.configured(),'auto_enhance':True,'marketplace':'demo','sandbox_required':os.getenv('MARKETPLACE_MODE')=='amazon_sandbox','language':s.get('language','en-IN'),'market':s.get('market'),'photo_preview':s.get('photo_preview'),'material_market':s.get('material_market'),'material_request':s.get('material_request'),'search_configured':bool(os.getenv('SERPER_API_KEY','').strip()),'material_search_configured':material_search_configured(),'revision':s.get('revision',0),'approval_voice':bool(s.get('approval_voice',False)),'approval_language':s.get('approval_language')}
+    return {'active_task':s.get('active_task','questions' if s.get('conversation_mode')=='questions' else 'product'),'conversation_mode':s.get('conversation_mode','product'),'stage':s['stage'],'product':s['product'],'history':s['history'],'lyzr':getattr(ai,'configured',ai.ready),'vision_configured':vision_api.configured(),'auto_enhance':True,'marketplace':'demo','sandbox_required':os.getenv('MARKETPLACE_MODE')=='amazon_sandbox','language':s.get('language','en-IN'),'market':s.get('market'),'photo_preview':s.get('photo_preview'),'material_market':s.get('material_market'),'material_request':s.get('material_request'),'search_configured':bool(os.getenv('SERPER_API_KEY','').strip()),'material_search_configured':material_search_configured(),'revision':s.get('revision',0),'approval_voice':bool(s.get('approval_voice',False)),'approval_language':s.get('approval_language')}
 
 PUBLIC_TYPES={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
               '.json':'application/json; charset=utf-8','.js':'application/javascript; charset=utf-8'}
 PUBLIC_FILES=frozenset({
     '/', '/style.css', '/app.js', '/guidance.js', '/access.js', '/account.js', '/tasks.js',
     '/task-copy.json', '/photos.js', '/photo-copy.json', '/speech-end.js', '/listing.js',
-    '/voice-login.js', '/voice-actions.json', '/voice-actions.js', '/design.css',
+    '/journey.js', '/journey.css', '/voice-login.js', '/voice-actions.json', '/voice-actions.js', '/design.css',
     '/craft-ui.js', '/craft-scenes.js', '/marketplace.css', '/marketplace.js', '/enhance.js',
 })
 
@@ -452,6 +452,7 @@ class Handler(BaseHTTPRequestHandler):
                     db.execute('INSERT OR REPLACE INTO speaker_profiles VALUES(?,?,?,?)',
                         (account,encrypted,profile.expires_at,body['notice']))
                     db.execute("DELETE FROM access_login_grants WHERE account=? AND method='voice_experimental'",(account,))
+                    if body['notice']==voice_signin.NOTICE:voice_signin.enrolled(db,account,DATA)
                 return self.send(200,{'voice_enrolled':True,'expires_at':profile.expires_at,'status':'experimental'})
             if not stored: raise ValueError('Please enroll your voice first, with your permission.')
             result=speaker_service.assess(body.get('recording'),stored)
@@ -583,7 +584,7 @@ class Handler(BaseHTTPRequestHandler):
             page=page.replace('<body class="account-pending access-pending">','<body>')
             page=page.replace('<section id="accountGate"','<section id="accountGate" hidden')
             page=page.replace('<section id="accessGate"','<section id="accessGate" hidden')
-            return self.send(200,page.replace('<!-- Listings -->',f'<section id="listingPage" class="listing {page_class}">{content}</section>'),'text/html; charset=utf-8')
+            return self.send(200,page.replace('<!-- Listings -->',f'<section id="listingPage" data-published-id="{path.rsplit("/",1)[-1] if path!="/listings" else ""}" class="listing {page_class}">{content}</section>'),'text/html; charset=utf-8')
         return self.send(404,{'error':'This page is not available.'})
     def do_POST(self):
         path=urlparse(self.path).path
@@ -591,7 +592,7 @@ class Handler(BaseHTTPRequestHandler):
         origin=self.headers.get('Origin')
         if origin and origin!=accounts.origin(): return self.send(403,{'error':'Please open Saati directly in your browser.'})
         if self.headers.get('Sec-Fetch-Site')=='cross-site': return self.send(403,{'error':'Please open Saati directly.'})
-        if HOSTED and (path.startswith('/api/speaker/') or path in ('/api/access/recording','/api/voice-login/verify','/api/transcribe')):
+        if HOSTED and (path.startswith('/api/speaker/') or path in ('/api/access/recording','/api/voice-login/start','/api/voice-login/verify','/api/transcribe')):
             return self.send(503,{'error':'Speech and speaker models are unavailable on this hosted demo. Use PIN sign-in or typed chat. No voice trial was used.'})
         if not self.storage_ready(): return
         self.sid=self.session()

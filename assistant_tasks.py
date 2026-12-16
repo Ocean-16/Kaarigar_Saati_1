@@ -26,6 +26,8 @@ def sales_summary(s, listings, sales):
 
 
 def stats(s, listings, sales, request=''):
+    s['active_task']='records'
+    s['conversation_mode']='questions'
     if re.search(r'previous (?:products?|sales)|past sales|sales history|check product stats',request):
         s['_navigate']='/listings'
     s.pop('material_request',None)
@@ -62,6 +64,8 @@ def extract_explicit(text):
 
 
 def material_flow(s, text, begin=False):
+    s['active_task']='materials'
+    s['conversation_mode']='questions'
     w=words(s)
     pending={} if begin else dict(s.get('material_request') or {})
     if begin:
@@ -100,6 +104,7 @@ def route(s,text,listings,sales):
         s.pop('material_request',None)
         return resume(s)
     if t in SELL:
+        s['active_task']='product'
         s.pop('material_request',None)
         if s['stage']!='chat':
             if s.get('conversation_mode')=='questions':
@@ -110,6 +115,7 @@ def route(s,text,listings,sales):
         s.update(stage='collect:name',product={},market=None,photo_notice=None)
         return task_reply(s,words(s)['fields'][0])
     if t in OTHER:
+        s['active_task']='questions'
         s['conversation_mode']='questions'
         s.pop('material_request',None)
         return task_reply(s,words(s)['other_prompt'])

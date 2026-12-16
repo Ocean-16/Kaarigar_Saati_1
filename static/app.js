@@ -302,20 +302,24 @@ function renderSandboxApproval(){
   'as-IN':'নিশ্চিত কৰাৰ পিছত Amazon ছেণ্ডবক্সৰ নমুনা পৰীক্ষা কৰা হ’ব। সফল হ’লে সামগ্ৰীখন ভাৰ্চুৱেল বজাৰত দেখা যাব।'
  })[selected()]||'Confirm to run the Amazon sandbox sample check. If it passes, the listing goes into the virtual marketplace.';
 }
-function render(){renderSandboxApproval();renderCameraPermission();if($('resumeDraft'))$('resumeDraft').hidden=state.conversation_mode!=='questions'||state.stage==='chat';const p=state.product||{},stage=state.stage;$('status').textContent=state.lyzr?'Saati · Demo':'Saati · Offline demo';messageKeyCounts.clear();$('conversation').setAttribute('aria-busy',String(busy||voiceTranscribing));$('messages').replaceChildren();bubble('assistant',window.saatiTaskCopy?.[selected()]?.greeting||greetings[selected()]||welcome);for(const h of state.history||[])bubble(h.role,h.text,h.evidence);if(busy){const thinking=document.createElement('div');thinking.className='bubble thinking-bubble';thinking.setAttribute('role','status');const label=document.createElement('span');label.textContent=({'hi-IN':'साथी सोच रही है…','as-IN':'সাথীয়ে ভাবি আছে…','te-IN':'సాథీ ఆలోచిస్తోంది…'})[selected()]||'Saathi is thinking…';thinking.append(label);const dots=document.createElement('span');dots.className='thinking-dots';dots.setAttribute('aria-hidden','true');for(let i=0;i<3;i++)dots.append(document.createElement('i'));thinking.append(dots);$('messages').append(thinking)}$('messages').scrollTop=$('messages').scrollHeight;$('quick').hidden=stage!=='chat';$('confirm').hidden=state.conversation_mode==='questions'||!['price_confirm','final_confirm'].includes(stage);$('photoBox').hidden=state.conversation_mode==='questions'||stage!=='photo';$('cancel').hidden=stage==='chat';$('approvalNote').hidden=state.conversation_mode==='questions'||!['price_confirm','final_confirm'].includes(stage)||state.approval_voice||mode!=='voice';$('step').textContent=({'chat':'Ready to help','photo':'Product photo','price':'Choose selling price','price_confirm':'Confirm price','final_confirm':'Review and approve','edit':'Edit details'})[stage]||'Collecting details';if(state.conversation_mode==='questions'&&stage!=='chat')$('step').textContent=({'hi-IN':'ड्राफ्ट सुरक्षित है','as-IN':'খচৰা সুৰক্ষিত আছে','te-IN':'డ్రాఫ్ట్ భద్రంగా ఉంది'})[selected()]||'Draft saved while we talk';$('details').replaceChildren();const labels={dimensions:'Dimensions',weight:'Weight',colour:'Colour',use:'Use',method:'Method',description:'Description',name:'Product',material:'Materials',story:'Story',cost:'Making cost',quantity:'Quantity',category:'Category',price:'Selling price'};for(const [k,label] of Object.entries(labels)){if(!(k in p))continue;const d=document.createElement('div');d.className='detail';const l=document.createElement('small');l.textContent=label;d.append(l,document.createTextNode((['cost','price'].includes(k)?'₹':'')+(p[k]||'Not provided')));$('details').append(d)}$('savedPhoto').hidden=!p.photo;if(p.photo)$('savedPhoto').src='/photo/'+p.photo;else $('savedPhoto').removeAttribute('src');for(const b of document.querySelectorAll('#conversation button,#cancel,#photo,#message,#voiceLanguage,#photoProductName,#photoDescription'))if(!['mic','voicePause','switchMode'].includes(b.id))b.disabled=busy||voiceTranscribing||!!recognition?.preparing;$('mic').disabled=busy||voiceTranscribing||!!recognition?.preparing;window.saatiPhotos?.render();renderVoiceControls();updateNavigation();}
+function productTaskActive(){return state.conversation_mode!=='questions'&&(!state.active_task||state.active_task==='product');}
+function render(){renderSandboxApproval();renderCameraPermission();if($('resumeDraft'))$('resumeDraft').hidden=productTaskActive()||state.stage==='chat';const p=state.product||{},stage=state.stage;$('status').textContent=state.lyzr?'Saati · Demo':'Saati · Offline demo';messageKeyCounts.clear();$('conversation').setAttribute('aria-busy',String(busy||voiceTranscribing));$('conversation').setAttribute('data-task',productTaskActive()?'product':(state.active_task||'questions'));$('messages').replaceChildren();bubble('assistant',window.saatiTaskCopy?.[selected()]?.greeting||greetings[selected()]||welcome);for(const h of state.history||[])bubble(h.role,h.text,h.evidence);if(busy){const thinking=document.createElement('div');thinking.className='bubble thinking-bubble';thinking.setAttribute('role','status');const label=document.createElement('span');label.textContent=({'hi-IN':'साथी सोच रही है…','as-IN':'সাথীয়ে ভাবি আছে…','te-IN':'సాథీ ఆలోచిస్తోంది…'})[selected()]||'Saathi is thinking…';thinking.append(label);const dots=document.createElement('span');dots.className='thinking-dots';dots.setAttribute('aria-hidden','true');for(let i=0;i<3;i++)dots.append(document.createElement('i'));thinking.append(dots);$('messages').append(thinking)}$('messages').scrollTop=$('messages').scrollHeight;$('quick').hidden=stage!=='chat';$('confirm').hidden=!productTaskActive()||!['price_confirm','final_confirm'].includes(stage);$('photoBox').hidden=!productTaskActive()||stage!=='photo';$('cancel').hidden=stage==='chat';$('approvalNote').hidden=!productTaskActive()||!['price_confirm','final_confirm'].includes(stage)||state.approval_voice||mode!=='voice';$('step').textContent=({'chat':'Ready to help','photo':'Product photo','price':'Choose selling price','price_confirm':'Confirm price','final_confirm':'Review and approve','edit':'Edit details'})[stage]||'Collecting details';if(!productTaskActive()&&stage!=='chat')$('step').textContent=({'hi-IN':'ड्राफ्ट सुरक्षित है','as-IN':'খচৰা সুৰক্ষিত আছে','te-IN':'డ్రాఫ్ట్ భద్రంగా ఉంది'})[selected()]||'Draft saved while we talk';$('details').replaceChildren();const labels={dimensions:'Dimensions',weight:'Weight',colour:'Colour',use:'Use',method:'Method',description:'Description',name:'Product',material:'Materials',story:'Story',cost:'Making cost',quantity:'Quantity',category:'Category',price:'Selling price'};for(const [k,label] of Object.entries(labels)){if(!(k in p))continue;const d=document.createElement('div');d.className='detail';const l=document.createElement('small');l.textContent=label;d.append(l,document.createTextNode((['cost','price'].includes(k)?'₹':'')+(p[k]||'Not provided')));$('details').append(d)}$('savedPhoto').hidden=!p.photo;if(p.photo)$('savedPhoto').src='/photo/'+p.photo;else $('savedPhoto').removeAttribute('src');for(const b of document.querySelectorAll('#conversation button,#cancel,#photo,#message,#voiceLanguage,#photoProductName,#photoDescription'))if(!['mic','voicePause','switchMode'].includes(b.id))b.disabled=busy||voiceTranscribing||!!recognition?.preparing;$('mic').disabled=busy||voiceTranscribing||!!recognition?.preparing;$('sidebar').hidden=listingView||!productTaskActive()||$('conversation').hidden;window.saatiPhotos?.render();renderVoiceControls();updateNavigation();renderProductJourney();}
 async function call(path,payload,signal){const r=await fetch(path,payload===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal});const d=await r.json();if(!r.ok){const e=Error(d.error||'Please try again.');e.status=r.status;throw e}return d}
-async function request(path,payload){if(busy||voiceTranscribing||!ready)return false;window.saatiStopGuidance?.();const previousStage=state.stage;busy=true;generation++;stopRecognition();stopSpeech();$('error').textContent='';if(mode==='voice')voiceStatus('Saati is thinking…');render();let response=null;try{state=await call(path,{expected_revision:state.revision,language:selected(),...payload});response=state;syncLang(state.language);return true}catch(e){const wasVoice=mode==='voice'&&voiceOn;$('error').textContent=e.message||'Could not connect. Try again.';pauseVoice('Voice paused. Please check the latest message.');if(e.status===409){try{state=await call('/api/state');syncLang(state.language)}catch(_){}}if(wasVoice){voiceOn=true;speak(path.startsWith('/api/photo/')?e.message:'Something went wrong. Please check the latest message and try again. Your saved details are safe.',path.startsWith('/api/photo/')?selected():'en-IN',false)}return false}finally{busy=false;render();if(response?.navigate&&!$('conversation').hidden&&!listingView){
+async function request(path,payload){if(busy||voiceTranscribing||!ready)return false;window.saatiStopGuidance?.();const previousState=state,previousStage=state.stage;busy=true;generation++;stopRecognition();stopSpeech();$('error').textContent='';if(mode==='voice')voiceStatus('Saati is thinking…');render();let response=null;try{state=await call(path,{expected_revision:state.revision,language:selected(),...payload});response=state;syncLang(state.language);return true}catch(e){const wasVoice=mode==='voice'&&voiceOn;$('error').textContent=e.message||'Could not connect. Try again.';pauseVoice('Voice paused. Please check the latest message.');if(e.status===409){try{state=await call('/api/state');syncLang(state.language)}catch(_){}}if(wasVoice){voiceOn=true;speak(path.startsWith('/api/photo/')?e.message:'Something went wrong. Please check the latest message and try again. Your saved details are safe.',path.startsWith('/api/photo/')?selected():'en-IN',false)}return false}finally{busy=false;render();if(response?.navigate&&!$('conversation').hidden&&!listingView){
   stopCamera();window.location.assign(response.navigate);
  }else if(!$('conversation').hidden&&!listingView){
   if(state.stage!=='photo'){resetPhoto();resumeAfterCamera=false;}
-  const asksForCamera=response&&state.stage==='photo'&&!state.photo_preview&&
+  const asksForCamera=response&&productTaskActive()&&state.stage==='photo'&&!state.photo_preview&&
    (previousStage!=='photo'||path==='/api/photo'||path==='/api/photo/reject');
   if(asksForCamera&&askCameraPermission()){
    const {question,lang}=cameraPermissionCopy();
    if(mode==='voice'&&voiceOn)speak(question,lang);
    else if(mode==='chat'&&(window.speechSynthesis||window.Audio))speak(question,lang,false);
   }else if(response?.reply&&path!=='/api/photo/prepare'&&!document.hidden){
-   if(mode==='voice'&&voiceOn)speak(response.reply,response.speech_language);
+   if(mode==='voice'&&voiceOn){
+    const progress=window.saatiJourney?.change(previousState,state,selected())||'';
+    speak([progress,response.reply].filter(Boolean).join(' '),response.speech_language);
+   }
    else if(mode==='chat'&&path==='/api/chat'&&(window.speechSynthesis||window.Audio))speak(response.reply,response.speech_language,false);
   }
  }}}
@@ -360,7 +364,12 @@ function applyVoiceControl(action){
  }
  return false;
 }
+function selectTaskContext(text){
+ const task={'sell a new product':'product','continue my product':'product','check product stats':'records','other questions':'questions','raw material prices':'materials','my listings':'records'}[text.trim().toLowerCase()];
+ if(task){state={...state,active_task:task};if(task==='product')delete state.conversation_mode;renderProductJourney();}
+}
 function send(t,extra={}){
+ selectTaskContext(t);
  const control=window.saatiVoiceActions?.match(t);
  if(control&&applyVoiceControl(control))return Promise.resolve(true);
 
@@ -436,12 +445,16 @@ function showListingBar(){
  $('conversation').hidden=false;
  $('home').hidden=false;
  $('message').placeholder='Ask Saati…';
- $('mic').title='Talk to Saati';
+ $('mic').title='Talk to Saati';renderProductJourney();
 }
 function rememberScreen(screen,nextMode=mode,replace=false){
  const history=window.history;if(!history)return;
  const method=replace?'replaceState':'pushState';
  history[method]?.({saatiScreen:screen,mode:nextMode},'',screen==='conversation'?'/#talk':'/#studio');
+}
+function renderProductJourney(){
+ const listing=$('listingPage');
+ window.saatiJourney?.render(state,{locale:selected(),visible:ready&&(listingView?!!(listing&&!listing.hidden&&listing.dataset?.publishedId):($('welcome').hidden&&!$('conversation').hidden)),publishedId:listingView?listing?.dataset?.publishedId:null,busy:busy||voiceTranscribing||!!recognition});
 }
 function updateNavigation(){
  const back=$('navBack');if(back)back.hidden=!ready||(!listingView&&!$('welcome').hidden);
@@ -454,7 +467,7 @@ function showStudio(remember=true){
  listingView=false;const listing=$('listingPage');if(listing)listing.hidden=true;
  $('welcome').hidden=false;$('conversation').hidden=true;$('sidebar').hidden=true;
  if(remember&&changed)rememberScreen('studio');
- window.scrollTo?.(0,0);updateNavigation();window.saatiDecorate?.();
+ window.scrollTo?.(0,0);updateNavigation();renderProductJourney();window.saatiDecorate?.();
 }
 function goHome(nextMode){
  window.saatiStopGuidance?.();pauseVoice();stopCamera();
@@ -492,6 +505,7 @@ function cameraPermissionCopy(){
  return {lang,question,allow,decline,later};
 }
 function canAskForCamera(){
+ if(!productTaskActive())return false;
  return state.stage==='photo'&&state.conversation_mode!=='questions'&&!listingView&&
   !document.hidden&&!$('conversation').hidden&&!cameraOpening&&!$('camera').srcObject;
 }

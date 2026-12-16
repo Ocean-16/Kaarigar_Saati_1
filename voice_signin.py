@@ -17,13 +17,22 @@ def initialize(db):
     ''')
 
 def threshold():
-    value=float(os.getenv('VOICE_SIGNIN_THRESHOLD','0.75'))
+    value=float(os.getenv('VOICE_SIGNIN_THRESHOLD','0.60'))
     if not math.isfinite(value) or not .5<=value<=1:raise RuntimeError('Invalid experimental voice threshold')
     return value
 
 def limit(db,scope,now):
     row=db.execute('SELECT * FROM voice_signin_limits WHERE scope=?',(scope,)).fetchone()
     return row['attempts'] if row and row['until']>now else 0
+
+def enrolled(db, account, data_dir):
+    """Start fresh voice trials after a PIN-authorized replacement."""
+    row = db.execute('SELECT number FROM pin_accounts WHERE account=?', (account,)).fetchone()
+    if row:
+        scope = 'account:' + hmac.digest(accounts.pin_pepper(data_dir), row['number'].encode(), 'sha256').hex()
+        db.execute('DELETE FROM voice_signin_limits WHERE scope=?', (scope,))
+    db.execute('DELETE FROM voice_signins WHERE account=?', (account,))
+
 
 def fail(db,row,now):
     for scope in (row['scope'],row['ip_scope']):
@@ -73,7 +82,7 @@ def handle(handler,path,connect,lock,data_dir):
             if not re.fullmatch('[a-f0-9]{32}',str(body.get('challenge_id',''))):raise ValueError('Start a fresh voice sign-in.')
             row=db.execute('SELECT * FROM voice_signins WHERE session=?',(sid,)).fetchone()
             if not row or row['challenge']!=body['challenge_id'] or row['expires']<=now:
-                return handler.send(409,{'error':'This voice code expired or was used. Start again.'})
+                return handler.send(409,{'reason':'expired_challenge','error':'This voice code expired or was used. Start again.'})
             if limit(db,row['scope'],now)>=MAX_ATTEMPTS or limit(db,row['ip_scope'],now)>=30:
                 return handler.send(429,{'error':'Voice sign-in is paused. Use PIN or try again after fifteen minutes.','locked':True})
             if row['processing']:return handler.send(409,{'error':'This recording is already being checked.'})
@@ -108,13 +117,17 @@ def handle(handler,path,connect,lock,data_dir):
             latest=db.execute('SELECT * FROM voice_signins WHERE session=?',(sid,)).fetchone()
             active=speaker_service.profile(db,row['account'],data_dir)
             if not latest or latest['challenge']!=claimed or latest['expires']<=time.time():
-                return handler.send(409,{'error':'The voice code changed or expired. Start again.'})
+                return handler.send(409,{'reason':'expired_challenge','error':'The voice code changed or expired. Start again.'})
             if not active or active.profile_id!=stored.profile_id or active.consent.notice_version!=NOTICE or speaker_service.revision(db,row['account'])!=consent_revision:
                 return handler.send(409,{'error':'Voice enrollment changed or expired. Sign in with PIN to enroll again.'})
             if limit(db,row['scope'],time.time())>=MAX_ATTEMPTS or limit(db,row['ip_scope'],time.time())>=30:
                 return handler.send(429,{'error':'Voice sign-in is paused. Use PIN instead.','locked':True})
             db.execute('INSERT INTO voice_signin_replays VALUES(?,?,?)',(row['account'],fingerprint,time.time()+86400))
-            if not matched:return handler.send(200,fail(db,row,time.time()))
+            if not matched:
+                failure = fail(db, row, time.time())
+                failure['heard_digits'] = digits
+                failure['reason'] = 'voice_not_verified' if digits == row['code'] else 'code_mismatch'
+                return handler.send(200, failure)
             # Both the spoken challenge and the experimental voice comparison passed.
             db.execute('DELETE FROM voice_signins WHERE session=?',(sid,))
             db.execute('DELETE FROM voice_signin_limits WHERE scope=?',(row['scope'],))

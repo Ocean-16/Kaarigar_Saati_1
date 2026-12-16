@@ -39,6 +39,7 @@ def ask_ai(ai,sid,prompt):
         logging.warning('Lyzr call unavailable'); return None
 
 def start(s):
+    s['active_task']='product'
     s.update(stage='chat',product={},market=None,photo_notice=None)
     return next_field(s)
 
@@ -51,8 +52,10 @@ def offline_handle(s,text,ai,sid,listings,sales,save_listing):
     if t in {'cancel','cancel listing','start over'}:
         s.pop('conversation_mode',None); s.update(stage='chat',product={},market=None,photo_notice=None); return 'I have cancelled this draft. No listing was published. How else can I help?'
     if t in {'my sales','sales history','sold products','my sold products'} or ('sold' in t and any(w in t for w in ['my','previous','have i','what'])):
+        s['active_task']='records';s['conversation_mode']='questions'
         return sales_message(listings,sales)
     if t in {'my listings','show my listings','my products'}:
+        s['active_task']='records';s['conversation_mode']='questions'
         s['_event']='records'
         s['_navigate']=listings[0]['url'] if len(listings)==1 else '/listings'
         return '\n'.join(f"{x['product']['name']} — ₹{x['product']['price']:g} — demo: {x['url']}" for x in listings) if listings else 'You have no saved listings yet for this account.'
@@ -198,6 +201,7 @@ def handle(s,text,ai,sid,listings,sales,save_listing):
     # Price edits have to be explicit, valid and in a fully collected draft.
     editing_price,amount=voice_actions.price_change(text)
     if editing_price:
+        s['active_task']='product'
         w=voice_actions.words(s)
         if stage not in {'price','price_confirm','final_confirm','edit'} or not s['product'].get('photo') or not REQUIRED_FIELDS<=s['product'].keys():
             return task_reply(s,w['price_unavailable'])
@@ -210,9 +214,12 @@ def handle(s,text,ai,sid,listings,sales,save_listing):
     command=voice_actions.match(text)
     if command=='stats':
         return account_stats(s,listings,sales,t)
-    if command=='period':return task_reply(s,voice_actions.words(s)['period'])
+    if command=='period':
+        s['active_task']='records';s['conversation_mode']='questions'
+        return task_reply(s,voice_actions.words(s)['period'])
     if command=='listings':return task_reply(s,offline_handle(s,'my listings',ai,sid,listings,sales,save_listing))
     if command=='marketplace':
+        s['active_task']='records';s['conversation_mode']='questions'
         s['_navigate']='/marketplace?lang='+s.get('language','en-IN')
         return task_reply(s,voice_actions.words(s)['marketplace'])
     # The browser applies playback/navigation. API callers also get read-only replies.
@@ -237,6 +244,7 @@ def handle(s,text,ai,sid,listings,sales,save_listing):
         s.pop('conversation_mode',None)
     elif s.get('conversation_mode')=='questions' or conversation.is_question(text) or conversation.quick_question(text):
         return conversation.answer(s,text,ai,sid,listings,sales)
+    s['active_task']='product'
     parsed=simple_intake(s,text,number,next_field)
     if isinstance(parsed,tuple) and parsed[0]=='selling_price':return offline_handle(s,str(parsed[1]),ai,sid,listings,sales,save_listing)
     if parsed is not None:return parsed
