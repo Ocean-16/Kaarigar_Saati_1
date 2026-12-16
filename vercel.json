@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "flask",
-  "buildCommand": "VERCEL=1 python3 setup_vision.py && python3 setup_hosted_voice.py"
+  "buildCommand": "VERCEL=1 python3 setup_vision.py && SAATI_VERCEL_VOICE=1 python3 setup_hosted_voice.py",
+  "build": {
+    "env": {
+      "VERCEL_SUPPORT_LARGE_FUNCTIONS": "1"
+    }
+  }
 }
