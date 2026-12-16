@@ -86,6 +86,29 @@ class VoiceOnlyTests(unittest.TestCase):
         self.assertEqual(self.verify(c,ch).status_code,409)
         ch=self.start(c,number);self.assertTrue(self.verify(c,ch).json()['authenticated']);c.post(self.base+'/api/account/logout',json={})
         self.assertEqual(self.verify(c,ch).status_code,409)
+    def test_spoken_prompt_uses_current_challenge_and_preserves_attempts(self):
+        from io import BytesIO
+        import wave
+
+        c, number, _ = self.enrolled()
+        ch = self.start(c, number)
+        data = {'consent': True, 'notice': voice_signin.NOTICE,
+                'challenge_id': ch['challenge_id'], 'language': 'en-IN', 'code': '0000'}
+        url = self.base+'/api/voice-login/prompt'
+        with requests.Session() as other:
+            self.assertEqual(other.post(url,json=data).status_code,409)
+        for locale in ('en-IN','hi-IN','as-IN','te-IN'):
+            result = c.post(url,json={**data,'language':locale})
+            self.assertEqual(result.status_code,200)
+            self.assertEqual(result.headers['Content-Type'],'audio/wav')
+            self.assertEqual(result.headers['Cache-Control'],'no-store')
+            from voice_prompt import challenge_prompt
+            self.assertEqual(result.content,challenge_prompt(ch['code'],locale))
+            with wave.open(BytesIO(result.content),'rb') as audio:
+                self.assertEqual(audio.getframerate(),16000)
+                self.assertGreater(audio.getnframes(),16000)
+        self.assertEqual(self.start(c,number)['attempts_remaining'],3)
+
     def test_consent_and_origin_required(self):
         c,number,_=self.enrolled()
         self.assertEqual(c.post(self.base+'/api/voice-login/start',json={'account_number':number}).status_code,400)

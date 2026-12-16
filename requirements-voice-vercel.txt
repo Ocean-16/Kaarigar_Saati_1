@@ -1,8 +1,5 @@
-torch==2.10.0+cpu
-torchaudio==2.10.0+cpu
-transformers>=4.48,<5
+sherpa-onnx==1.13.6
+kaldi-native-fbank==1.22.3
 scipy>=1.14,<2
 soundfile>=0.13,<1
 imageio-ffmpeg>=0.6,<1
-sentencepiece>=0.2,<1
-openai-whisper==20250625

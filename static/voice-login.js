@@ -106,9 +106,12 @@
   const [intro,digits,playbackFailed]=spokenCode[language];
   const names=digits.split(' ');
   const text=intro+' '+[...challenge.code].map(digit=>names[Number(digit)]).join(', ')+'.';
-  return playPrompt(text,language,playbackFailed,true,record);
+  const hostedPrompt=document.body?.dataset?.hosted?{
+   consent:consent(),notice,challenge_id:challenge.challenge_id,language
+  }:null;
+  return playPrompt(text,language,playbackFailed,true,record,hostedPrompt);
  }
- async function playPrompt(text,language,playbackFailed,allowBrowser=true,afterPlayback){
+ async function playPrompt(text,language,playbackFailed,allowBrowser=true,afterPlayback,hostedPrompt){
   stopAudio();playing=true;render();
   const request=audioController=new AbortController();
   const current=()=>audioController===request&&!request.signal.aborted;
@@ -143,9 +146,9 @@
   }
   const deadline=setTimeout(fallback,6500);
   try{
-   const response=await fetch('/api/speech',{
+   const response=await fetch(hostedPrompt?'/api/voice-login/prompt':'/api/speech',{
     method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({text,language}),signal:request.signal
+    body:JSON.stringify(hostedPrompt||{text,language}),signal:request.signal
    });
    if(!response.ok)throw Error('speech');
    const blob=await response.blob();

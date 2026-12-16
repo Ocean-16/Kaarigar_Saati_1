@@ -109,7 +109,6 @@ def message_transcript(samples,code):
 
 def transcribe(encoded,language,*,purpose='code'):
     import numpy as np
-    import torch
     from speaker_service import decode
     from voice_research.audio import resample_audio
     from voice_research.authenticity.models import SileroVAD
@@ -121,8 +120,12 @@ def transcribe(encoded,language,*,purpose='code'):
         if float(np.sqrt(np.mean(samples.astype('float64')**2)))<0.0001:return ''
         samples=resample_audio(samples,rate,16000)
         if (SileroVAD().analyze(samples,16000).speech_duration_seconds or 0)<0.25:return ''
-        torch.set_num_threads(1 if os.getenv('VERCEL')=='1' else 4)
         code=language.split('-')[0]
+        if purpose=='code' and os.getenv('SAATI_HOSTED_VOICE_RUNTIME')=='1':
+            from hosted_recognition import transcript
+            return transcript(samples,root(),code)
+        import torch
+        torch.set_num_threads(4)
         if purpose=='message':return message_transcript(samples,code)
         if code=='as' or (code=='te' and (root()/'asr'/'model-asr.fp16.ts').is_file()):
             return indic_transcript(samples)

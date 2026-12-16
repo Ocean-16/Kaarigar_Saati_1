@@ -3,6 +3,7 @@ from functools import lru_cache
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import threading
 
@@ -89,24 +90,45 @@ class WeSpeakerEncoder:
     model_id = "wespeaker-resnet34-lm-f0c48c29"
 
     def encode(self, samples, sample_rate_hz):
-        import torch
-        from torchaudio.compliance.kaldi import fbank
         audio = resample_audio(samples, sample_rate_hz)
         if len(audio) < 16000:
             raise ValueError("Use at least one second for a speaker embedding.")
         if len(audio) > 16000 * 30:
             raise ValueError("Use speaker recordings up to 30 seconds.")
-        with torch.inference_mode():
-            features = fbank(torch.from_numpy(audio.copy()).unsqueeze(0) * 32768,
-                             num_mel_bins=80, frame_length=25, frame_shift=10,
-                             dither=0, sample_frequency=16000, window_type="hamming",
-                             use_energy=False)
-            features -= features.mean(dim=0, keepdim=True)
-        values = onnx_session("speaker").run(None, {"feats": features.numpy()[None].astype("float32")})[0][0]
+        if os.getenv("SAATI_HOSTED_VOICE_RUNTIME") == "1":
+            features = self._cpu_features(audio)
+            features -= features.mean(axis=0, keepdims=True)
+        else:
+            import torch
+            from torchaudio.compliance.kaldi import fbank
+            with torch.inference_mode():
+                features = fbank(torch.from_numpy(audio.copy()).unsqueeze(0) * 32768,
+                                 num_mel_bins=80, frame_length=25, frame_shift=10,
+                                 dither=0, sample_frequency=16000, window_type="hamming",
+                                 use_energy=False)
+                features -= features.mean(dim=0, keepdim=True)
+                features = features.numpy()
+        values = onnx_session("speaker").run(None, {"feats": features[None].astype("float32")})[0][0]
         norm = float(np.linalg.norm(values))
         if values.shape != (256,) or not np.isfinite(values).all() or norm <= 0:
             raise ModelUnavailable("The speaker model returned an invalid embedding.")
         return values.astype("float64") / norm
+
+    @staticmethod
+    def _cpu_features(audio):
+        import kaldi_native_fbank as knf
+        options = knf.FbankOptions()
+        options.frame_opts.samp_freq = 16000
+        options.frame_opts.frame_length_ms = 25
+        options.frame_opts.frame_shift_ms = 10
+        options.frame_opts.dither = 0
+        options.frame_opts.window_type = "hamming"
+        options.mel_opts.num_bins = 80
+        options.use_energy = False
+        fbank = knf.OnlineFbank(options)
+        fbank.accept_waveform(16000, (audio * 32768).tolist())
+        fbank.input_finished()
+        return np.stack([fbank.get_frame(index) for index in range(fbank.num_frames_ready)])
 
 
 _AASIST_LOCK = threading.Lock()

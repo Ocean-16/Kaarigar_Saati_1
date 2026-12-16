@@ -671,8 +671,8 @@ For a **Preview** deployment, set `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` and
 `SAATI_VERCEL_VOICE=1` in Vercel Project Settings → Environment Variables, then
 redeploy. Keep Fluid Compute enabled. The setting requires eligibility for
 [Vercel Large Functions](https://vercel.com/changelog/vercel-functions-can-now-be-up-to-5-gb-in-package-size).
-The build installs CPU inference dependencies and checksum-verifies the same
-Whisper, Silero, WeSpeaker and SraVaani files used locally. It fails clearly if
+The build installs CPU inference dependencies and verifies public ONNX digit
+recognition files, Silero VAD, and the existing WeSpeaker speaker model. It fails clearly if
 any required files cannot be installed. Speech sign-in and progress use no Lyzr
 requests. PIN login and other assistant routes retain their existing providers.
 
@@ -680,8 +680,7 @@ Use a preview test account backed by a test database. Enroll three fresh clips
 after PIN sign-in, sign out, and sign in with a fresh spoken code. Check
 English, Hindi, Assamese and Telugu, including a cold start, bad code and three
 failed attempts. Measure memory and latency before enabling these settings for
-Production. The regional model in particular may exceed the smallest function
-memory allocation. Voice and PIN enrollment use the same server and encrypted
+Production. Voice and PIN enrollment use the same server and encrypted
 account storage. An account or profile created on the local SQLite setup is
 separate from the one on Vercel.
 

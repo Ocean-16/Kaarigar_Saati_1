@@ -42,9 +42,9 @@ HOSTED_VOICE=HOSTED and (VOICE_BUNDLE/'ready').is_file()
 if HOSTED_VOICE:
     sys.path.append(str(VOICE_BUNDLE/'packages'))
     os.environ['SAATI_VOICE_MODELS']=str(VOICE_BUNDLE/'models')
+    os.environ['SAATI_HOSTED_VOICE_RUNTIME']='1'
     os.environ.setdefault('OMP_NUM_THREADS','1')
     os.environ.setdefault('MKL_NUM_THREADS','1')
-    os.environ.setdefault('HF_HUB_OFFLINE','1')
 if not HOSTED:
     load_dotenv(ROOT/'.env')
 POSTGRES=HOSTED and bool(os.getenv('DATABASE_URL','').strip())
@@ -608,7 +608,7 @@ class Handler(BaseHTTPRequestHandler):
         origin=self.headers.get('Origin')
         if origin and origin!=accounts.origin(): return self.send(403,{'error':'Please open Saati directly in your browser.'})
         if self.headers.get('Sec-Fetch-Site')=='cross-site': return self.send(403,{'error':'Please open Saati directly.'})
-        voice_login=path in {'/api/voice-login/start','/api/voice-login/verify','/api/speaker/enroll','/api/speaker/check'}
+        voice_login=path in {'/api/voice-login/start','/api/voice-login/verify','/api/voice-login/prompt','/api/speaker/enroll','/api/speaker/check'}
         if HOSTED and (path in {'/api/access/recording','/api/transcribe'} or
                        (voice_login and not HOSTED_VOICE)):
             return self.send(503,{'error':'Voice processing is unavailable on this deployment. Use PIN sign-in. No voice trial was used.'})
@@ -617,7 +617,7 @@ class Handler(BaseHTTPRequestHandler):
         with connect() as db:
             who=accounts.account(db,self.sid)
             self.actor=who["id"] if who else None
-        if path in {'/api/voice-login/start','/api/voice-login/verify'}:
+        if path in {'/api/voice-login/start','/api/voice-login/verify','/api/voice-login/prompt'}:
             return voice_signin.handle(self,path,connect,LOCK,DATA,hosted=HOSTED)
         if path.startswith('/api/account/') or path.startswith('/api/speaker/'):
             return self.identity_route(path)

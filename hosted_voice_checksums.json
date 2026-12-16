@@ -1,12 +1,8 @@
 {
-  "asr/config.json": "c794c314a7f82ee5b156f47ed35ccbbaed03fd8378ce1718b038300bd0eb325a",
-  "asr/configuration_sravaani.py": "d3ff324a779d9b5b916e9f4367b783ca2fab0ca3f82ef932eb956324b3e285fd",
-  "asr/modeling_sravaani.py": "1c9335a761ce890b43bd7b116a82caad703abcccd147fca812f1c9b7a936ccc8",
-  "asr/processing_sravaani.py": "2d6a08ca5a5bf97242e0abefa4f42a17d3cc492311600cce81df08b42970bfad",
-  "asr/model_meta.json": "b3e7134ae4cb324f555f3a97d171fc0c0b25a7e102f8757a599f6025a3e94105",
-  "asr/model-asr.fp16.ts": "789a21b6df8b0bb2ea2cc1c120edbfd4b898d3a26e6c6673cca45d14b64a47f2",
-  "asr/preproc.pt": "8119ff424215f42c11eaf4e745c12bbe3076d5a037593ab523c1f15ef32f5b2f",
-  "asr/tokenizer.model": "0af4086ec53482ac0cef0375369cf4ce7bafaf8b0a7203e97d126d0599ab90a6",
-  "whisper/base.en.pt": "25a8566e1d0c1e2231d1c762132cd20e0f96a85d16145c3a00adf5d1ac670ead",
-  "whisper/small.pt": "9ecf779972d90ba49c06d968637d720dd632c55bbf19d441fb42bf17a411e794"
+  "en/model.int8.onnx": "28b9261a53028a7c99ff0799f44fb53f19c78b68cc4cf40637ac9c16cb1fbc6f",
+  "hi/model.int8.onnx": "915c71e04dd7e5378a4057fdebb252b3a587188e4e99db6d7ce0909ad5ad05fa",
+  "as/model.int8.onnx": "b8c027e8ab6c9f64417a879b85c61254aefc3557b1875bf793fb5a33abb20426",
+  "te/model.int8.onnx": "710f176e33080f1be84b4f38bb5f33be3f522dcf4f191bf4d5cc89f7a85924f3",
+  "en/tokens.txt": "89c165b98df7af718ec0e872177279bfad4ade51331f1be92753c9583a1ef30d",
+  "tokens.txt": "ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2"
 }

@@ -64,3 +64,11 @@ https://huggingface.co/facebook/mms-tts-hin,
 https://huggingface.co/facebook/mms-tts-asm,
 https://huggingface.co/facebook/mms-tts-tel.
 Paper: https://arxiv.org/abs/2305.13516.
+
+## Hosted spoken-code recognition
+
+The Vercel build downloads ONNX recognition exports from
+https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx
+at revision `9721eb71eea141fae0982cfcdb9dd2e3d4953c4a`. The regional exports
+are based on AI4Bharat IndicConformer. The English export uses NVIDIA NeMo
+FastConformer. See the pinned model card for upstream license and attribution.

@@ -87,6 +87,9 @@ def handle(handler,path,connect,lock,data_dir,*,hosted=False):
             row=db.execute('SELECT * FROM voice_signins WHERE session=?',(sid,)).fetchone()
             if not row or row['challenge']!=body['challenge_id'] or row['expires']<=now:
                 return handler.send(409,{'reason':'expired_challenge','error':'This voice code expired or was used. Start again.'})
+            if path.endswith('/prompt'):
+                from voice_prompt import challenge_prompt
+                return handler.send(200,challenge_prompt(row['code'],body['language']),'audio/wav')
             if hosted:
                 db.lock('voice-limit:'+row['ip_scope'])
                 db.lock('voice-limit:'+row['scope'])
