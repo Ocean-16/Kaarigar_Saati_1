@@ -83,11 +83,24 @@ backend transcription endpoint; spoken responses still use browser synthesis.
 
 ### Local setup and checks
 
-`./run.sh` installs the base dependencies. Install `requirements-speaker.txt` in
-the same virtual environment for local speech/speaker research. Set
-`SAATI_TTS_MODELS` for MMS and `SAATI_VOICE_MODELS` for the previous module's
-verified speaker/VAD models and manifest. Models, PIN secrets, voice encryption
-keys and account data are ignored by Git. No paid authentication or SMS API is used.
+With Python 3.13 on macOS or Linux, open a terminal in this repository and run
+`./run.sh`. Open the `http://localhost:8000` address it prints. Create a local
+account, sign in with your PIN, and select **Sell a new product** for the
+five-step tracker. The demo listing flow works with blank Lyzr credentials.
+
+To install the voice dependencies and verified base models, use
+`./run.sh --voice` instead. The first run downloads the models. When the server
+starts, create or sign in to a local account with a PIN, open **My voice profile**,
+and enroll three recordings. Sign out and choose **Voice sign-in**. Test in
+English first. For the regional recognition model used for Assamese and
+preferred for Hindi and Telugu, provide the approved SraVaani files in the
+`asr/` subdirectory of `SAATI_VOICE_MODELS`. The default base model covers the
+existing Hindi and Telugu fallback path. Local accounts and enrolled voice
+profiles are stored on the machine that runs the app.
+
+To reuse an existing model directory, set `SAATI_VOICE_MODELS` in `.env`.
+`SAATI_TTS_MODELS` points to the optional MMS speech output files. Models, PIN
+secrets, voice encryption keys and account data are ignored by Git.
 
 ```sh
 .venv/bin/python -m unittest discover -s tests -v
