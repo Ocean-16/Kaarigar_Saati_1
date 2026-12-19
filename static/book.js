@@ -156,7 +156,7 @@
  function voice(){
   if(saving)return;
   stopSummary();
-  if(recognition?.bookCallback){if(!recognition.preparing)submitRecording(recognition);return}
+  if(recognition?.bookCallback){if(recognition.browser)recognition.browser.stop();else if(!recognition.preparing)submitRecording(recognition);return}
   pauseVoice();voiceOn=true;
   listen(text=>{
    if(editor.open){

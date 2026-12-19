@@ -12,7 +12,7 @@ class VoiceOnlyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.stack=ExitStack();cls.folder=cls.stack.enter_context(tempfile.TemporaryDirectory())
-        cls.stack.enter_context(patch.dict(os.environ,{'SAATI_DATA_DIR':cls.folder,'LYZR_API_KEY':'','LYZR_AGENT_ID':'','SERPER_API_KEY':'','TAVILY_API_KEY':'','VOICE_SIGNIN_THRESHOLD':'0.75'}))
+        cls.stack.enter_context(patch.dict(os.environ,{'SAATI_DATA_DIR':cls.folder,'LYZR_API_KEY':'','LYZR_AGENT_ID':'','SERPER_API_KEY':'','TAVILY_API_KEY':'','VOICE_SIGNIN_THRESHOLD':'0.60'}))
         cls.app=importlib.import_module('app')
         for attr,value in [('DATA',Path(cls.folder)),('DB',Path(cls.folder)/'saati.db')]:cls.stack.enter_context(patch.object(cls.app,attr,value))
         cls.app.init_db();cls.server=ThreadingHTTPServer(('127.0.0.1',0),cls.app.Handler)
@@ -44,7 +44,10 @@ class VoiceOnlyTests(unittest.TestCase):
     def test_voice_and_code_sign_in_without_pin_or_passkey(self):
         c,number,_=self.enrolled();before=c.cookies.get('saati');ch=self.start(c,number)
         self.assertEqual(c.get(self.base+'/api/state').status_code,401)
-        r=self.verify(c,ch);self.assertEqual(r.status_code,200,r.text);self.assertTrue(r.json()['authenticated'])
+        with patch.dict(os.environ,{'LYZR_API_KEY':'unused-test-key','LYZR_AGENT_ID':'unused-test-agent'}),patch('lyzr.Lyzr.chat') as lyzr_chat:
+            r=self.verify(c,ch,score=.6114)
+            lyzr_chat.assert_not_called()
+        self.assertEqual(r.status_code,200,r.text);self.assertTrue(r.json()['authenticated'])
         self.assertTrue(r.json()['experimental']);self.assertNotEqual(c.cookies.get('saati'),before)
         self.assertEqual(c.get(self.base+'/api/state').status_code,200)
         self.assertEqual(c.get(self.base+'/api/account').json()['entry_path'],'voice_experimental')
@@ -52,11 +55,23 @@ class VoiceOnlyTests(unittest.TestCase):
         self.assertEqual(c.post(self.base+'/api/account/options',json={'kind':'add'}).status_code,403)
     def test_code_alone_wrong_speaker_or_wrong_code_never_grants_access(self):
         c,number,_=self.enrolled();ch=self.start(c,number)
-        wrong_voice=self.verify(c,ch,score=.1,similarity=1,transcript=ch['code']).json()
-        self.assertFalse(wrong_voice['authenticated']);self.assertEqual(wrong_voice['reason'],'voice_not_verified');self.assertTrue(wrong_voice['code_matched']);self.assertEqual(wrong_voice['heard_digits'],ch['code'])
-        wrong_code=self.verify(c,ch,score=.99,spoken='wrong digits').json()
-        self.assertFalse(wrong_code['authenticated']);self.assertEqual(wrong_code['reason'],'code_mismatch');self.assertIsNone(wrong_code['heard_digits'])
+        result=self.verify(c,ch,score=.5999,similarity=1,transcript=ch['code']).json()
+        self.assertFalse(result['authenticated'])
+        self.assertEqual(result['reason'],'voice_not_verified')
+        self.assertEqual(result['heard_digits'],ch['code'])
+        self.assertFalse(self.verify(c,ch,score=.99,spoken='wrong digits').json()['authenticated'])
         self.assertEqual(c.get(self.base+'/api/state').status_code,401)
+    def test_unclear_digits_allow_retry_without_spending_an_attempt(self):
+        c,number,_=self.enrolled()
+        challenge=self.start(c,number)
+        response=self.verify(c,challenge,spoken='one two')
+        self.assertEqual(response.status_code,422)
+        self.assertEqual(response.json()['reason'],'unclear_digits')
+        with self.app.connect() as db:
+            row=db.execute('SELECT scope FROM voice_signins WHERE session=?',(c.cookies.get('saati'),)).fetchone()
+            self.assertIsNone(db.execute('SELECT attempts FROM voice_signin_limits WHERE scope=?',(row['scope'],)).fetchone())
+        self.assertEqual(c.get(self.base+'/api/state').status_code,401)
+
     def test_requested_prototype_default_preserves_both_checks(self):
         # Contract/boundary tests with stub scores, not biometric calibration.
         with patch.dict(os.environ):

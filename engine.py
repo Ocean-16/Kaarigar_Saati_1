@@ -1,6 +1,6 @@
 import json, re, math, datetime, logging
 from decimal import Decimal, InvalidOperation
-from marketplace import publish
+from marketplace import SandboxRejected, publish
 from product_match import check_photo
 from photo_quality import BLUR,SMALL,GLARE,HAZY
 from lyzr import LyzrError
@@ -101,9 +101,16 @@ def offline_handle(s,text,ai,sid,listings,sales,save_listing):
         if t not in YES: return 'Please say yes to approve this complete demo listing, or no to edit it.'
         try:
             listing=publish(p); save_listing(listing)
+        except SandboxRejected as error:
+            s['_event']='sandbox_rejected'
+            return ('I could not publish your listing. The Amazon sandbox check did not pass. '
+                    + str(error) + ' Your draft is saved. Confirm again to retry or say no to edit.')
         except Exception:
             logging.exception('Listing failed'); return 'I could not publish your listing. Your details are still saved. Please try confirming again later, or say no to edit.'
         s.update(stage='chat',product={},market=None,photo_notice=None)
+        if listing.get('sandbox_approval'):
+            s['_event']='sandbox_published'
+            return 'Amazon accepted the sandbox sample. Your listing is posted in the virtual marketplace: '+listing['marketplace_url']
         return 'Your demo listing is published! It is not live on Amazon. Open it here: '+listing['url']
     if stage=='edit':
         if t=='price': p.pop('price',None);s['stage']='price';return 'What selling price would you like?'
@@ -189,6 +196,11 @@ def handle(s,text,ai,sid,listings,sales,save_listing):
     recorded_sales = sales
     sales = [row for row in sales if 'orders' not in row]
     stage=s['stage']; t=norm(text)
+    locale=voice_actions.requested_language(text)
+    if locale:
+        s['language']=locale
+        s['_event']='language_switch'
+        return voice_actions.LANGUAGE_CHOICES[locale][1]
     # Price edits have to be explicit, valid and in a fully collected draft.
     editing_price,amount=voice_actions.price_change(text)
     if editing_price:
@@ -203,7 +215,8 @@ def handle(s,text,ai,sid,listings,sales,save_listing):
         s['approval_voice']=False;s['approval_language']=None;s['stage']='price'
         return offline_handle(s,str(value),ai,sid,listings,sales,save_listing)
     command=voice_actions.match(text)
-    if command=='stats':return account_stats(s,listings,recorded_sales)
+    if command=='stats':
+        return account_stats(s,listings,recorded_sales,t)
     if command=='period':
         s['active_task']='records';s['conversation_mode']='questions'
         return task_reply(s,voice_actions.words(s)['period'])

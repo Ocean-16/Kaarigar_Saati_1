@@ -61,6 +61,7 @@
   };
   for(const [locale,segments] of Object.entries(voiceGuide))scripts[locale].voiceLogin=segments;
   for(const [locale,segments] of Object.entries({"en-IN": [["These are three presentations of the same visible product. Please check the original and the clean main image.", "photoCompare"], ["If the product and its colours look right, choose Use enhanced photos, or say yes.", "photoApprove"], ["You can keep the original instead.", "photoKeep"], ["If the photo is unclear or the product is cut off, choose Take another photo.", "photoRetake"]], "hi-IN": [["उसी फोटो से तीन तस्वीरें तैयार हैं। मूल और साफ़ तस्वीर में सामान का आकार और रंग देख लें।", "photoCompare"], ["सब सही हो तो सुधारी गई तस्वीरें चुनें या हाँ कहें।", "photoApprove"], ["मूल फोटो भी रख सकते हैं।", "photoKeep"], ["फोटो साफ़ नहीं है या सामान कटा है तो दूसरी फोटो लें।", "photoRetake"]], "as-IN": [["একেখন ফটোৰ পৰা তিনিটা ৰূপ সাজু হৈছে। মূল আৰু স্পষ্ট ছবিত সামগ্ৰীৰ আকৃতি আৰু ৰং চাওক।", "photoCompare"], ["ঠিক থাকিলে উন্নত ফটো বাছক বা হয় কওক।", "photoApprove"], ["মূল ফটোও ৰাখিব পাৰে।", "photoKeep"], ["ফটো অস্পষ্ট বা সামগ্ৰী কটা হ’লে আন এখন ফটো তোলক।", "photoRetake"]], "te-IN": [["అదే ఫోటో నుంచి మూడు రూపాలు సిద్ధమయ్యాయి. అసలు, శుభ్రమైన చిత్రాల్లో వస్తువు ఆకారం, రంగు చూడండి.", "photoCompare"], ["సరిగా ఉంటే మెరుగైన ఫోటోలు ఎంచుకోండి లేదా అవును అనండి.", "photoApprove"], ["అసలు ఫోటో కూడా ఉంచవచ్చు.", "photoKeep"], ["ఫోటో స్పష్టంగా లేకపోతే లేదా వస్తువు కత్తిరించి ఉంటే మరో ఫోటో తీయండి.", "photoRetake"]]}))scripts[locale].photoReview=segments;
+  for(const [locale,segments] of Object.entries({"en-IN": [["Compare the original photo on the left with the enhanced photo on the right.", "photoCompare"], ["To use the enhanced photo, say use enhanced.", "photoApprove"], ["To keep the original photo, say use original.", "photoKeep"], ["If the photo is unclear or the product is cut off, choose Take another photo.", "photoRetake"]], "hi-IN": [["उसी फोटो से तीन तस्वीरें तैयार हैं। मूल और साफ़ तस्वीर में सामान का आकार और रंग देख लें।", "photoCompare"], ["सब सही हो तो सुधारी गई तस्वीरें चुनें या हाँ कहें।", "photoApprove"], ["मूल फोटो भी रख सकते हैं।", "photoKeep"], ["फोटो साफ़ नहीं है या सामान कटा है तो दूसरी फोटो लें।", "photoRetake"]], "as-IN": [["একেখন ফটোৰ পৰা তিনিটা ৰূপ সাজু হৈছে। মূল আৰু স্পষ্ট ছবিত সামগ্ৰীৰ আকৃতি আৰু ৰং চাওক।", "photoCompare"], ["ঠিক থাকিলে উন্নত ফটো বাছক বা হয় কওক।", "photoApprove"], ["মূল ফটোও ৰাখিব পাৰে।", "photoKeep"], ["ফটো অস্পষ্ট বা সামগ্ৰী কটা হ’লে আন এখন ফটো তোলক।", "photoRetake"]], "te-IN": [["అదే ఫోటో నుంచి మూడు రూపాలు సిద్ధమయ్యాయి. అసలు, శుభ్రమైన చిత్రాల్లో వస్తువు ఆకారం, రంగు చూడండి.", "photoCompare"], ["సరిగా ఉంటే మెరుగైన ఫోటోలు ఎంచుకోండి లేదా అవును అనండి.", "photoApprove"], ["అసలు ఫోటో కూడా ఉంచవచ్చు.", "photoKeep"], ["ఫోటో స్పష్టంగా లేకపోతే లేదా వస్తువు కత్తిరించి ఉంటే మరో ఫోటో తీయండి.", "photoRetake"]]}))scripts[locale].photoReview=segments;
   const repeat = document.createElement('button');
   repeat.id = 'hearGuidance'; repeat.type = 'button'; repeat.className = 'subtle';
   const note = document.createElement('span');
@@ -133,16 +134,33 @@
     }
     const version = run;let finished=false;
     try {
-      for (const [text, target] of segments) {
+      for (const [text, target, clip] of segments) {
         if (version !== run) return;
         window.saatiFlower?.waiting('guide',true);
         const key = locale + text;
         let audio = cache.get(key);
         if (!audio) {
           controller = new AbortController();
-          const response = await fetch('/api/speech', { method: 'POST', signal: controller.signal,
-            headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text, language: locale}) });
-          if (!response.ok) throw new Error('Speech request failed');
+          const response = page==='journey'&&clip
+            ? await fetch('/assets/journey-'+locale+'-'+clip+'.mp3', {signal:controller.signal})
+            : await fetch('/api/speech', {method:'POST', signal:controller.signal,
+                headers:{'Content-Type':'application/json'}, body:JSON.stringify({text,language:locale})});
+          if (!response.ok) {
+            if (document.body.dataset.hosted && window.speechSynthesis && window.SpeechSynthesisUtterance) {
+              const utterance=new SpeechSynthesisUtterance(text);
+              utterance.lang=locale;utterance.rate=guidanceRate*.92;
+              const matching=window.speechSynthesis.getVoices().find(v=>v.lang.split(/[-_]/)[0]===locale.split('-')[0]);
+              if(matching)utterance.voice=matching;
+              await new Promise((resolve,reject)=>{
+                cancelPlayback=()=>{window.speechSynthesis.cancel();reject(new DOMException('Cancelled','AbortError'));};
+                utterance.onstart=()=>{if(version===run){highlight(target);window.saatiFlower?.synth(utterance);}};
+                utterance.onend=resolve;utterance.onerror=()=>reject(new Error('Speech unavailable'));
+                window.speechSynthesis.speak(utterance);
+              });
+              cancelPlayback=undefined;clearHighlight();window.saatiFlower?.stopSynth();continue;
+            }
+            throw new Error('Speech request failed');
+          }
           audio = await response.blob();
           if (version !== run) return;
           if (cache.size >= 32) cache.delete(cache.keys().next().value);

@@ -148,13 +148,13 @@ class PhotoChoices(unittest.TestCase):
     def test_chat_is_automatic_and_contextual(self):
         with patch.dict(os.environ,{'LYZR_API_KEY':'fake','LYZR_AGENT_ID':'test'}),patch('lyzr.requests.post') as post:
             post.return_value.json.return_value={'response':{'intent':'chat','reply':'Pack the pot in a double box.'}}
-            for question in ('How should I pack my pot?', 'What about shipping?'):
+            for question in ('How should I display my pot?', 'What about marketing?'):
                 result=self.post('chat',message=question)
                 self.assertTrue(result['used_ai'])
                 self.assertEqual(result['stage'],'photo')
                 self.assertEqual(result['reply'],'Pack the pot in a double box.')
             self.assertEqual(post.call_count,2)
-            self.assertIn('How should I pack my pot?',post.call_args.kwargs['json']['message'])
+            self.assertIn('How should I display my pot?',post.call_args.kwargs['json']['message'])
 
     def test_standalone_enhancer_is_independent_of_draft(self):
         with app.connect() as db:

@@ -17,8 +17,7 @@ def task_reply(s, text, evidence=None):
     return text
 
 
-def stats(s, listings, sales):
-    s['active_task']='records';s['conversation_mode']='questions'
+def sales_summary(s, listings, sales):
     w=words(s)
     units=sum(x.get('quantity',0) for x in sales)
     orders=sum(x.get('orders',0) for x in sales)
@@ -33,8 +32,16 @@ def stats(s, listings, sales):
         template=w['stats']
     text=template.format(listings=len(listings),units=units,orders=orders,revenue=f'{revenue:,.2f}')
     text+=' '+(w['no_sales'] if not sales else w['recorded_only'])
+    return text
+
+
+def stats(s, listings, sales, request=''):
+    s['active_task']='records'
+    s['conversation_mode']='questions'
+    if re.search(r'previous (?:products?|sales)|past sales|sales history|check product stats',request):
+        s['_navigate']='/listings'
     s.pop('material_request',None)
-    return task_reply(s,text)
+    return task_reply(s,sales_summary(s,listings,sales))
 
 # Literal task phrases work locally even when the conversation provider is offline.
 STATS=re.compile(r'product stats|past sales|previous (?:product|sales)|sales summary|my sales|sales history|sold products|मेरी बिक्री|पुरानी बिक्री|पिछल.*(?:बिक्री|सामान)|বিক্ৰীৰ হিচাপ|আগৰ.*বিক্ৰী|అమ్మకాల వివరాలు|గత అమ్మకాలు',re.I)
@@ -68,6 +75,7 @@ def extract_explicit(text):
 
 def material_flow(s, text, begin=False):
     s['active_task']='materials'
+    s['conversation_mode']='questions'
     w=words(s)
     pending={} if begin else dict(s.get('material_request') or {})
     if begin:
@@ -104,7 +112,8 @@ def route(s,text,listings,sales):
         s.pop('material_request',None)
         return task_reply(s,words(s)['search_cancelled'])
     advice=bool(re.search(r'\b(?:improve|increase|boost|tips)\b',t))
-    if STATS.search(t) and not advice: return stats(s,listings,sales)
+    if STATS.search(t) and not advice:
+        return stats(s,listings,sales,t)
     resume_phrases={'continue my product','resume my product','continue my draft','resume my draft','सामान की जानकारी जारी रखें','अपना सामान जारी रखें','সামগ্ৰী অব্যাহত ৰাখক','నా వస్తువు కొనసాగించు'}
     resume_phrases.update(pack['resume_label'].casefold() for pack in COPY.values())
     if t in resume_phrases:

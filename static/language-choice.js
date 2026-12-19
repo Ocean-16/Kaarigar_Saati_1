@@ -168,14 +168,14 @@
       audio=new Audio('/assets/ask-all-'+locale.slice(0,2)+'.wav');
       window.saatiFlower?.track(audio);
       audio.volume=.8;
-      audio.onended=()=>{if(token===version)listen()};
+      audio.onended=()=>{if(token===version){if(document.body.dataset.hosted)status("tap");else listen();}};
       audio.onerror=()=>{if(token===version){cancel();status('tap')}};
       await audio.play();
     }catch{
       if(token===version){cancel();status('tap')}
     }
   }
-  mic.onclick=()=>dialog.dataset.phase==='listen'?release():listen();
+  mic.onclick=()=>{if(document.body.dataset.hosted){status('denied');return;}return dialog.dataset.phase==='listen'?release():listen();};
   for(const button of dialog.querySelectorAll('[data-locale]'))button.onclick=()=>choose(button.dataset.locale);
   $('skipLanguage').onclick=()=>choose();
   dialog.addEventListener('cancel',e=>{e.preventDefault();choose()});
@@ -194,6 +194,7 @@
     $('skipLanguage').textContent=words.skip;
     status('prompt');
     dialog.showModal();
+    if(document.body.dataset.hosted){mic.hidden=true;$('languagePrivacy').hidden=true;}
     prompt(locale);
   });
 })();

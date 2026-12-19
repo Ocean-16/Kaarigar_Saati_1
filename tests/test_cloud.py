@@ -26,22 +26,35 @@ class CloudCompatibility(unittest.TestCase):
         self.assertTrue(any('ADD COLUMN IF NOT EXISTS entry_path' in item for item in sql))
         self.assertTrue(any('ADD COLUMN IF NOT EXISTS method' in item for item in sql))
 
-    def test_wsgi_preserves_search_queries_and_blocks_missing_voice_models(self):
+    def test_wsgi_preserves_search_queries_and_checks_host(self):
         class Handler:
             def do_GET(self):
                 self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps({'path':self.path}).encode())
-        initialize=Mock();app=cloud.make_app(Handler,initialize);app.testing=True
+        app=cloud.make_app(Handler);app.testing=True
         with patch.dict(os.environ,{'SAATI_ORIGIN':'https://example.test'}):
             client=app.test_client()
             result=client.get('/marketplace?q=bamboo+basket&sort=low',base_url='https://example.test')
-            self.assertEqual(result.json['path'],'/marketplace?q=bamboo+basket&sort=low');initialize.assert_called_once()
-            for path in ['/api/voice-login/verify','/api/transcribe','/api/speaker/enroll']:
-                r=client.post(path,json={'recording':'fixture'},base_url='https://example.test')
-                self.assertEqual(r.status_code,503);self.assertIn('No voice trial',r.json['error'])
+            self.assertEqual(result.json['path'],'/marketplace?q=bamboo+basket&sort=low')
             self.assertEqual(client.get('/',base_url='https://wrong.test').status_code,421)
 
+    def test_only_known_vercel_preview_host_can_override_production_origin(self):
+        from flask import Flask
+        application=Flask(__name__)
+        settings={'SAATI_ORIGIN':'https://production.test','VERCEL':'1',
+                  'VERCEL_URL':'build.vercel.app','VERCEL_BRANCH_URL':'branch.vercel.app',
+                  'VERCEL_ENV':'preview'}
+        with patch.dict(os.environ,settings):
+            for host in ('build.vercel.app','branch.vercel.app'):
+                with application.test_request_context(base_url='https://'+host):
+                    self.assertEqual(accounts.origin(),'https://'+host)
+            with application.test_request_context(base_url='https://unknown.vercel.app'):
+                self.assertEqual(accounts.origin(),'https://production.test')
+            with patch.dict(os.environ,{'VERCEL_ENV':'production'}):
+                with application.test_request_context(base_url='https://build.vercel.app'):
+                    self.assertEqual(accounts.origin(),'https://production.test')
+
     def test_hosted_profile_key_survives_worker_temp_directories(self):
-        with patch.dict(os.environ,{'VERCEL':'1','DATABASE_URL':'postgresql://fixture','SAATI_PIN_SECRET':'fixture-secret'}),tempfile.TemporaryDirectory() as a,tempfile.TemporaryDirectory() as b:
+        with patch.dict(os.environ,{'VERCEL':'1','DATABASE_URL':'postgresql://fixture','SAATI_PIN_SECRET':'fixture-secret-'+'x'*32}),tempfile.TemporaryDirectory() as a,tempfile.TemporaryDirectory() as b:
             encrypted=speaker_service.encrypt({'fixture':'no-biometric-data'},'account',a)
             from cryptography.hazmat.primitives.ciphers.aead import AESGCM
             self.assertEqual(json.loads(AESGCM(speaker_service.key(b)).decrypt(encrypted[:12],encrypted[12:],b'account')),{'fixture':'no-biometric-data'})

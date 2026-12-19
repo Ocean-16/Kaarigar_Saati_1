@@ -52,6 +52,8 @@ async function setup(locale,framing=false){
  await ui.get('photoApprove').onclick();assert.equal(ui.requests.at(-1).body.details.name,'Blue bottle');assert.equal(ui.requests.at(-1).body.details.description,'A blue bottle with a black strap.');
  ui=await setup('hi-IN');await ui.context.send('नहीं',{voice:true,expected_stage:'photo'});
  assert.equal(ui.requests.at(-1).path,'/api/photo/reject');assert.equal(ui.get('photoReview').hidden,true);
+ assert.equal(ui.get('cameraPermission').hidden,false,'retaking after review asks before opening');
+ assert.ok(!ui.get('camera').srcObject,'no camera access before approval');
  // Oversized upload is rejected before sending pixels or spending any provider credits.
  const count=ui.requests.length;ui.get('photoUpload').files=[{type:'image/jpeg',size:9*1024*1024}];ui.get('photoUpload').onchange();
  assert.equal(ui.requests.length,count);assert.ok(ui.get('error').textContent);

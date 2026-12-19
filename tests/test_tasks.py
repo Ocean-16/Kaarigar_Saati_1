@@ -1,4 +1,3 @@
-import tempfile
 import copy
 import os
 import tempfile
@@ -28,6 +27,16 @@ class TasksTests(unittest.TestCase):
                 self.assertIn('0',self.send(s,'check product stats'))
                 self.assertEqual(s['stage'],'collect:material');self.assertEqual(s['product'],product)
                 self.send(s,'sell a new product');self.assertEqual(s['product'],product)
+
+    def test_previous_sales_opens_catalogue_without_losing_a_draft(self):
+        for text in ('previous sales','show my past sales','check product stats','sales history','Previous products & sales'):
+            with self.subTest(text=text):
+                s=initial()
+                self.send(s,'sell a new product')
+                self.send(s,'Basket')
+                self.send(s,text)
+                self.assertEqual(s.get('_navigate'),'/listings')
+                self.assertEqual(s['product']['name'],'Basket')
 
     def test_non_selling_contexts_preserve_draft_and_cannot_approve(self):
         for language in COPY:
@@ -61,6 +70,7 @@ class TasksTests(unittest.TestCase):
             search.assert_called_once();self.assertIn('not connected',reply)
             self.assertNotIn('material_request',s);self.assertEqual(s['product'],original)
             self.assertEqual(s['stage'],'collect:material')
+        self.send(s,'continue my product')
         self.send(s,'Bamboo');self.assertEqual(s['product']['material'],'Bamboo')
 
     def test_full_question_search_and_price_review_interruption(self):

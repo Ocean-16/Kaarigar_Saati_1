@@ -9,4 +9,5 @@ numpy>=2,<3
 webauthn==2.8.0
 cryptography>=46,<50
 Flask>=3.1,<4
+itsdangerous>=2.2,<3
 psycopg[binary]>=3.2,<4

@@ -297,7 +297,7 @@ window.saatiAccess = new Promise(resolve => {
   $('accessHear').onclick=()=>{stop();say(prompt());};
   $('accessMic').onclick=listen;
   $('accessRetry').onclick=()=>pending?check():start();
-  $('accessLanguage').onchange=()=>{stop();render(voiceChosen?words().waiting:'');if(voiceChosen&&current?.code&&!current.locked)say(words().intro+' '+prompt());};
+  $('accessLanguage').onchange=()=>{window.saatiSelectLanguage?.(selectedLocale());stop();render(voiceChosen?words().waiting:'');if(voiceChosen&&current?.code&&!current.locked)say(words().intro+' '+prompt());};
   document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();render(words().waiting);}});
   window.addEventListener('pagehide',stop);
   (window.saatiAccountReady||Promise.resolve()).then(async info=>{

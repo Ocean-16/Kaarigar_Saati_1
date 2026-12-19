@@ -10,7 +10,9 @@ def generic_sell(text):
       r'(?:(?:please|i want to|i would like to|i need to)\s+)?(?:sell|list|post)\s+(?:a\s+|my\s+|some\s+)?(?:new\s+)?(?:product|item|products|items|something)',
       r'(?:(?:मुझे|हमें|मैं|मै)\s+)?(?:(?:अपना|अपने|नया|नए|नयी|एक|कुछ)\s+)*(?:सामान|सम्मान|समान|प्रोडक्ट|उत्पाद)\s+(?:बेचना|बेचने|बेचनी|बेच)\s*(?:है|हैं|हूँ|चाहता हूँ|चाहती हूँ|चाहिए)?',
       r'(?:(?:mujhe|mujhey|main|mai|hame)\s+)?(?:(?:apna|naya|naye|ek|kuch)\s+)*(?:samaan|saman|saaman|samman|product)\s+(?:bechna|bechni|bechane)\s*(?:hai|hain|chahta hu|chahti hu)?',
-      r'নতুন সামগ্ৰী বিক্ৰী কৰিব বিচাৰোঁ',r'కొత్త వస్తువు అమ్మాలి')
+      r'নতুন সামগ্ৰী বিক্ৰী কৰিব বিচাৰোঁ',r'కొత్త వస్తువు అమ్మాలి',
+      r'(?:నేను\s*)?(?:ఒక\s*)?వస్తువు(?:ను)?\s*అమ్మా(?:లి|లని అనుకుంటున్నాను|లనుకుంటున్నాను|లనుకుంటున్నా)',
+      r'(?:nenaka|nenu\s*(?:oka|oka\s+new)|nenoka)\s+vast(?:u|hu)(?:vu)?\s+am{1,2}a(?:l|li|lani)\s*(?:ana|anu)kunt(?:anna|unna|unnanu)')
     return any(re.fullmatch(pattern,value) for pattern in patterns)
 
 

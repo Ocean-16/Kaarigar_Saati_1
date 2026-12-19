@@ -24,6 +24,21 @@ class HindiRecognitionTests(unittest.TestCase):
 
 
 class MessageRecognitionTests(unittest.TestCase):
+    def test_installed_multilingual_model_is_used_when_specialized_files_are_absent(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import Mock
+        from recognition_service import whisper_model
+        whisper_model.cache_clear()
+        self.addCleanup(whisper_model.cache_clear)
+        stub=Mock()
+        with TemporaryDirectory() as folder, patch('recognition_service.root',return_value=Path(folder)),patch.dict('sys.modules',{'whisper':stub}):
+            model=Path(folder)/'whisper'/'base.pt'
+            model.parent.mkdir()
+            model.touch()
+            whisper_model('base.en')
+            stub.load_model.assert_called_once_with(str(model),device='cpu')
+
     def test_ordinary_english_has_no_digit_prompt_or_code_parser(self):
         from recognition_service import message_transcript
         from unittest.mock import Mock

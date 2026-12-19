@@ -50,7 +50,7 @@
   const intro = new Promise(resolve => { completeOpening = resolve; });
   const loaded = new Promise(resolve => document.addEventListener('DOMContentLoaded',resolve,{once:true}));
   window.saatiOpeningDone = Promise.all([intro,loaded]).then(async()=>{
-    if (!launch || document.hidden || document.body.dataset.hosted) return;
+    if (!launch || document.hidden) return;
     return window.saatiChooseLanguage();
   });
   function dismiss() {

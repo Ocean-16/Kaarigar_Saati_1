@@ -187,7 +187,7 @@
  }
  function voice(o){
   if(writing)return;
-  if(recordId===o.id&&recognition?.bookCallback){if(!recognition.preparing)submitRecording(recognition);return}
+  if(recordId===o.id&&recognition?.bookCallback){if(recognition.browser)recognition.browser.stop();else if(!recognition.preparing)submitRecording(recognition);return}
   stop();pauseVoice();recordId=o.id;voiceOn=true;
   $('ordersStatus').textContent=words().commands;
   listen(text=>{

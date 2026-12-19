@@ -11,14 +11,14 @@ for(const id of ['voiceLanguage','startLanguage','accountLanguage','accessLangua
   const opt=document.createElement('option');opt.value=code;opt.textContent=label;$(id).append(opt)}
 function selected(){return $('voiceLanguage').value||'en-IN'}
 $('startLanguage').onchange=()=>syncLang($('startLanguage').value);
-function syncLang(lang){if(languages[lang]){$('voiceLanguage').value=lang;$('startLanguage').value=lang}if(typeof renderTaskMenu==='function')renderTaskMenu()}
+function syncLang(lang){if(languages[lang]){$('voiceLanguage').value=lang;$('startLanguage').value=lang;try{window.localStorage?.setItem('saathi.language',lang)}catch(_){}}if(typeof renderTaskMenu==='function')renderTaskMenu()}
 function appendText(el,role,text){for(const part of text.split(/(\/listing\/[a-f0-9]{32}|https:\/\/[^\s<>]+)/g)){if(role==='assistant'&&(/^\/listing\/[a-f0-9]{32}$/.test(part)||part.startsWith('https://'))){const a=document.createElement('a');a.href=part;if(part.startsWith('https://'))a.target='_blank';a.rel='noopener noreferrer';a.textContent=part.startsWith('/listing/')?'Open demo listing':part.startsWith('https://www.google.com/maps/search/?')?(taskCopy()?.packaging_supplier_link||'Find packaging suppliers'):part;el.append(a)}else el.append(document.createTextNode(part))}}
 let animatedMessageKeys=new Set(),messageKeyCounts=new Map();
 function bubble(role,text,evidence){const base=JSON.stringify([role,text,evidence||'']);const occurrence=messageKeyCounts.get(base)||0;messageKeyCounts.set(base,occurrence+1);const key=JSON.stringify([base,occurrence]);const fresh=!animatedMessageKeys.has(key);animatedMessageKeys.add(key);const b=document.createElement('div');b.className='bubble '+role+(fresh?' message-arriving':'');appendText(b,role,text);if(evidence){const d=document.createElement('details');const title=document.createElement('summary');title.textContent='Details and sources';d.append(title);appendText(d,'assistant',evidence);b.append(d)}$('messages').append(b)}
 function voiceStatus(text){
  window.saatiBook?.status(text);
  window.saatiOrders?.status(text);
- $('voiceStatus').textContent=text;const active=recognition?.recorder?.state==='recording';$('conversation').setAttribute('data-voice-state',active?'listening':voiceTranscribing?'transcribing':speaking?'speaking':'idle');
+ $('voiceStatus').textContent=text;const active=!!recognition?.browser||recognition?.recorder?.state==='recording';$('conversation').setAttribute('data-voice-state',active?'listening':voiceTranscribing?'transcribing':speaking?'speaking':'idle');
  $('mic').setAttribute('aria-pressed',String(active));$('mic').setAttribute('aria-label',active?recordingWords().stop:recordingWords().start);
  $('mic').title=active?recordingWords().stop:recordingWords().start;
  $('mic').disabled=busy||voiceTranscribing||!!recognition?.preparing;
@@ -37,6 +37,7 @@ const recordWords={
 const recordingWords=()=>recordWords[selected()]||recordWords['en-IN'];
 function releaseRecording(r){
  if(!r)return;
+ if(r.browser){r.browser.onresult=r.browser.onerror=r.browser.onend=null;try{r.browser.abort()}catch(_){}r.browser=null;}
  r.releaseMeter?.();r.releaseMeter=null;
  clearTimeout(r.autoStop);clearTimeout(r.deadline);
  r.controller?.abort();r.cancelCapture?.();r.cancelCapture=null;
@@ -81,8 +82,76 @@ async function submitRecording(r){
   pauseVoice($('error').textContent);
  }finally{releaseRecording(r);if(recognition===r){recognition=null;voiceTranscribing=false;}render();}
 }
+async function sendTranscript(r,text){
+ if(recognition!==r||r.g!==generation||!voiceOn||document.hidden||!text.trim())return;
+ recognition=null;voiceTranscribing=false;releaseRecording(r);silentRuns=0;
+ if(r.bookCallback){voiceOn=false;voiceStatus('');r.bookCallback(text.trim());return;}
+ $('message').value=text.trim();
+ if(await send(text.trim(),{voice:true,language:r.lang,expected_revision:r.revision,expected_stage:r.stage}))$('message').value='';
+}
+const speechChoiceText={
+ 'en-IN':'Use browser speech recognition. Your browser may process audio online.',
+ 'hi-IN':'ब्राउज़र से आवाज़ पहचानें। आवाज़ ऑनलाइन भेजी जा सकती है।',
+ 'te-IN':'బ్రౌజర్ ద్వారా మాటలను గుర్తించండి. మీ స్వరం ఆన్‌లైన్‌లో పంపబడవచ్చు.',
+ 'as-IN':'ব্ৰাউজাৰে মাত চিনাক্ত কৰক। আপোনাৰ মাত অনলাইনত পঠিওৱা হ’ব পাৰে।'
+};
+function browserRecognizer(){return window.SpeechRecognition||window.webkitSpeechRecognition}
+if($('speechChoice'))$('speechChoice').hidden=!browserRecognizer()||document.body?.dataset?.hosted!=='true';
+const localOnly=new Set();
+const speechPreference=$('browserSpeech');
+if(speechPreference){
+ speechPreference.checked=document.body?.dataset?.hosted==='true';
+ try{if(window.localStorage?.getItem('saati-browser-speech')==='off')speechPreference.checked=false;}catch(_){}
+ speechPreference.onchange=()=>{
+  localOnly.clear();
+  try{window.localStorage?.setItem('saati-browser-speech',speechPreference.checked?'on':'off');}catch(_){}
+ };
+}
+function listenInBrowser(Speech,bookCallback){
+ const r={bookCallback,g:generation,lang:selected(),revision:state.revision,stage:state.stage};
+ const current=()=>recognition===r&&r.g===generation&&voiceOn&&!document.hidden;
+ function fallback(){
+  if(!current())return;
+  localOnly.add(r.lang);stopRecognition();
+  if(!recordWords[r.lang]||document.body?.dataset?.hosted)return pauseVoice(recordingWords().unsupported);
+  listen(bookCallback);
+ }
+ recognition=r;
+ try{
+  const speech=r.browser=new Speech();
+  speech.lang=r.lang;speech.continuous=false;speech.interimResults=false;speech.maxAlternatives=1;
+  speech.onresult=event=>{
+   if(!current()||busy||speaking)return;
+   const words=[];
+   for(let i=event.resultIndex||0;i<event.results.length;i++){
+    const part=event.results[i];
+    if(part.isFinal!==false&&part[0]?.transcript)words.push(part[0].transcript);
+   }
+   if(words.length)sendTranscript(r,words.join(' '));
+  };
+  speech.onerror=event=>{
+   if(!current()||event.error==='no-speech')return;
+   if(['language-not-supported','network'].includes(event.error))return fallback();
+   pauseVoice(['not-allowed','service-not-allowed'].includes(event.error)?recordingWords().permission:recordingWords().failed);
+  };
+  speech.onend=()=>{
+   if(!current())return;
+   recognition=null;r.browser=null;
+   if(++silentRuns>=3)return pauseVoice(recordingWords().failed);
+   voiceStatus(recordingWords().ready);scheduleListen(600);
+  };
+  $('error').textContent='';voiceStatus(recordingWords().recording);render();
+  speech.start();
+ }catch(error){
+  if(error.name==='NotAllowedError')return pauseVoice(recordingWords().permission);
+  fallback();
+ }
+}
 async function listen(bookCallback){
  if(!voiceOn||(!bookCallback&&mode!=='voice')||busy||voiceTranscribing||speaking||recognition||document.hidden)return;
+ const Speech=browserRecognizer();
+ if(Speech&&speechPreference?.checked&&!localOnly.has(selected())){window.saatiStopGuidance?.();return listenInBrowser(Speech,bookCallback);}
+ if(document.body?.dataset?.hosted==='true')return pauseVoice(recordingWords().unsupported);
  if(!window.MediaRecorder||!window.navigator?.mediaDevices?.getUserMedia){pauseVoice(recordingWords().unsupported);return;}
  if(!recordWords[selected()]){pauseVoice('Recorded speech supports English, Hindi, Assamese and Telugu. Please choose one of these languages.');return;}
  window.saatiStopGuidance?.();
@@ -160,7 +229,7 @@ async function macReply(content,language,g,finish,fallback){
  }
 }
 function speak(text,lang,listenAfter=true){
- if(mode!=='voice'||!voiceOn)return;
+ if(listenAfter&&(mode!=='voice'||!voiceOn))return;
  window.saatiStopGuidance?.();
  stopRecognition();stopSpeech();
  const g=++generation,content=spokenText(text),actual=lang||selected();
@@ -189,7 +258,7 @@ function speak(text,lang,listenAfter=true){
   try{ss.speak(u)}catch(_){pauseVoice('Spoken replies are unavailable. Try chat.')}
  }
  speechWatch=setTimeout(()=>{if(g===generation&&speaking)pauseVoice('The spoken reply stopped. Read the message or replay it.')},Math.max(20000,content.length*180+10000));
- if(document.body?.dataset?.macVoice==='true'&&['en-IN','hi-IN','te-IN'].includes(actual)){
+ if(document.body?.dataset?.hosted==='true'||(document.body?.dataset?.macVoice==='true'&&['en-IN','hi-IN','te-IN'].includes(actual))){
   macReply(content,actual,g,finish,browserReply);
  }else browserReply();
 }
@@ -271,6 +340,7 @@ function choose(m,listenNow=false,remember=true,quiet=false){if(!ready)return;if
 $('chatMode').onclick=()=>{syncLang($('startLanguage').value);choose('chat')};$('voiceMode').onclick=()=>{syncLang($('startLanguage').value);choose('voice')};$('switchMode').onclick=()=>choose(mode==='chat'?'voice':'chat');$('composer').onsubmit=async e=>{e.preventDefault();const t=$('message').value;if(await send(t))$('message').value=''};for(const b of document.querySelectorAll('[data-msg]'))b.onclick=()=>send(b.dataset.msg);$('cancel').onclick=()=>send('cancel');
 $('mic').onclick=()=>{
  if(listingView)return goHome('voice');
+ if(recognition?.browser)return recognition.browser.stop();
  if(recognition?.recorder?.state==='recording')return submitRecording(recognition);
  if(busy||voiceTranscribing||recognition?.preparing)return;
  if(mode==='chat')return choose('voice',true);
@@ -278,6 +348,7 @@ $('mic').onclick=()=>{
 };
 $('voicePause').onclick=()=>{if(voiceOn){window.saatiStopGuidance?.();resumeAfterCamera=false;pauseVoice()}else resume()};
 $('replay').onclick=repeatReply;
+if($('hearReply'))$('hearReply').onclick=()=>{const text=(state.history||[]).filter(h=>h.role==='assistant').at(-1)?.text;if(text)speak(text,selected(),false);};
 if($('voiceSlower'))$('voiceSlower').onclick=()=>setSpeechRate(.72,true);
 if($('voiceSpeed'))$('voiceSpeed').onchange=()=>setSpeechRate(Number($('voiceSpeed').value),speaking);
 $('voiceLanguage').onchange=()=>{syncLang(selected());if(mode==='voice'){pauseVoice('Language changed. Tap the microphone to continue.');}render()};document.addEventListener('visibilitychange',()=>{if(document.hidden&&(mode==='voice'||recognition?.bookCallback))pauseVoice('Voice paused while the page is hidden.')});window.addEventListener('pagehide',()=>pauseVoice());
@@ -291,7 +362,7 @@ function requestedVoiceLaunch(){
   return Date.now()-saved.time<15000;
  }catch{return false}
 }
-window.saatiReady=Promise.all([window.saatiAccess||Promise.resolve(),window.saatiTaskCopyReady||Promise.resolve(),window.saatiVoiceActionsReady||Promise.resolve()]).then(([locale])=>call('/api/state').then(d=>{state=d;syncLang(locale||d.language);ready=true;render();if(listingView)showListingBar();else if(requestedVoiceLaunch())goHome('voice');else if(window.location?.hash==='#talk')choose(window.history?.state?.mode||'chat',false,false,true);updateNavigation()})).catch(()=>{$('status').setAttribute('role','alert');$('status').textContent='Cannot connect';$('error').textContent='Could not connect to Saati.'});
+window.saatiReady=Promise.all([window.saatiAccess||Promise.resolve(),window.saatiTaskCopyReady||Promise.resolve(),window.saatiVoiceActionsReady||Promise.resolve()]).then(([locale])=>call('/api/state').then(d=>{state=d;let remembered;try{remembered=window.localStorage?.getItem('saathi.language')}catch(_){}syncLang(remembered||locale||d.language);ready=true;render();if(listingView)showListingBar();else if(requestedVoiceLaunch())goHome('voice');else if(window.location?.hash==='#talk')choose(window.history?.state?.mode||'chat',false,false,true);updateNavigation()})).catch(()=>{$('status').setAttribute('role','alert');$('status').textContent='Cannot connect';$('error').textContent='Could not connect to Saati.'});
 
 let listingView=window.location?.pathname.startsWith('/listing')||false;
 function showListingBar(){

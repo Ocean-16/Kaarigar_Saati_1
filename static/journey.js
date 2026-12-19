@@ -13,10 +13,10 @@
  const positive=value=>typeof value==='number'&&Number.isFinite(value)&&value>0;
  const text=value=>typeof value==='string'&&value.trim().length>0;
  const photo=value=>typeof value==='string'&&/^[a-f0-9]{32}\.(jpg|png)$/.test(value);
- function derive(s={},publishedId){
+ function derive(s={},publishedId,{starting=false}={}){
   const published=typeof publishedId==='string'&&/^[a-f0-9]{32}$/.test(publishedId);
   const stage=s.stage||'chat',p=s.product||{};
-  const active=published||/^(collect:(name|material|story|cost|quantity|category)|photo|price|price_confirm|final_confirm|edit)$/.test(stage);
+  const active=published||(starting&&stage==='chat')||/^(collect:(name|material|story|cost|quantity|category)|photo|price|price_confirm|final_confirm|edit)$/.test(stage);
   if(!active)return{active:false,completed:0,current:null,done:[false,false,false,false,false],published:false,paused:false};
   const details=text(p.name)&&text(p.material)&&typeof p.story==='string';
   const making=positive(p.cost)&&positive(p.quantity)&&Number.isInteger(p.quantity)&&text(p.category);
@@ -32,7 +32,29 @@
   }
   return{active,completed:done.filter(Boolean).length,current,done,published,paused:!published&&s.conversation_mode==='questions',editing:stage==='edit'};
  }
- function hint(s,view,locale){const w=words(locale);return view.published?w.publishedHint:view.paused?w.paused:view.editing?(editHints[locale]||editHints['en-IN']):s.stage==='photo'&&s.photo_preview?w.photoReview:s.stage==='price_confirm'&&view.current===3?w.priceReview:w.hints[view.current];}
+ function hintKey(s,view){
+  if(view.published)return 'published';
+  if(view.paused)return 'paused';
+  if(view.editing)return 'edit';
+  if(s.stage==='photo'&&s.photo_preview)return 'photo-review';
+  if(s.stage==='price_confirm'&&view.current===3)return 'price-review';
+  return 'step-'+view.current;
+ }
+ const clipNumbers={
+  'en-IN':['Zero','One','Two','Three','Four','Five'],
+  'hi-IN':['शून्य','एक','दो','तीन','चार','पाँच'],
+  'as-IN':['শূন্য','এটা','দুটা','তিনিটা','চাৰিটা','পাঁচটা'],
+  'te-IN':['సున్నా','ఒకటి','రెండు','మూడు','నాలుగు','ఐదు']
+ };
+ function clips(locale){
+  const w=words(locale),numbers=clipNumbers[locale]||clipNumbers['en-IN'];
+  return Object.fromEntries([
+   ...numbers.map((number,i)=>['progress-'+i,locale==='as-IN'?w.progress.replace('{done}টা',number):w.progress.replace('{done}',number)]),
+   ...w.hints.map((text,i)=>['step-'+i,text]),
+   ['published',w.publishedHint],['paused',w.paused],['edit',editHints[locale]||editHints['en-IN']],
+   ['photo-review',w.photoReview],['price-review',w.priceReview]
+  ]);
+ }
  function change(before,after,locale){
   const a=derive(before),b=derive(after),w=words(locale);
   if(!b.active||!isProductContext(after)||b.editing)return '';
@@ -64,12 +86,12 @@
  }
  function render(s,options={}){
   const host=$('productJourney'),slot=$('journeySlot');if(!host||!slot)return;
-  const view=derive(s,options.publishedId),visible=!!options.visible&&view.active&&(view.published||isProductContext(s));
+  const view=derive(s,options.publishedId,options),visible=!!options.visible&&view.active&&(view.published||isProductContext(s));
   host.hidden=!visible;slot.hidden=!visible||view.published;
   const parent=view.published?$('listingPage'):slot;
   if(parent&&host.parentElement!==parent)parent.prepend(host);
   if(!visible){lastDescription=[];signature='';return;}
-  mount();const locale=packs[options.locale]?options.locale:'en-IN',w=words(locale),summary=w.progress.replace('{done}',view.completed),instruction=hint(s,view,locale);
+  mount();const locale=packs[options.locale]?options.locale:'en-IN',w=words(locale),summary=w.progress.replace('{done}',view.completed),clip=hintKey(s,view),instruction=clips(locale)[clip];
   const next=JSON.stringify([locale,view,instruction]);
   $('journeyHearLabel').textContent=w.hear;$('journeyHear').setAttribute('aria-label',w.hear);$('journeyHear').disabled=!!options.busy;
   if(next===signature)return;signature=next;
@@ -79,7 +101,7 @@
   $('journeyNumber').textContent=view.published?'✓':String(view.current+1);
   $('journeyCurrent').textContent=view.published?w.published:view.paused?w.paused:w.steps[view.current];
   const target=view.published?'journeyStep4':'journeyStep'+view.current;
-  lastDescription=[[summary,'journeyProgress'],[instruction,target]];
+  lastDescription=[[summary,'journeyProgress','progress-'+view.completed],[instruction,target,clip]];
   for(let i=0;i<5;i++){
    const node=$('journeyStep'+i),active=i===view.current,status=view.done[i]?'done':active?'current':'upcoming';
    node.className='journey-step is-'+status;
@@ -89,5 +111,5 @@
    node.setAttribute('aria-label',w.steps[i]+': '+$('journeyState'+i).textContent);
   }
  }
- window.saatiJourney={derive,change,render,words,isProductContext,description:()=>lastDescription.map(x=>[...x])};
+ window.saatiJourney={derive,change,render,words,clips,isProductContext,description:()=>lastDescription.map(x=>[...x])};
 })();

@@ -39,9 +39,17 @@ from dataclasses import asdict
 from material_market import configured as material_search_configured
 
 ROOT=Path(__file__).resolve().parent
+VOICE_BUNDLE=ROOT/'hosted_voice_bundle'
+HOSTED_VOICE=HOSTED and (VOICE_BUNDLE/'ready').is_file()
+if HOSTED_VOICE:
+    sys.path.append(str(VOICE_BUNDLE/'packages'))
+    os.environ['SAATI_VOICE_MODELS']=str(VOICE_BUNDLE/'models')
+    os.environ.setdefault('OMP_NUM_THREADS','1')
+    os.environ.setdefault('MKL_NUM_THREADS','1')
+    os.environ.setdefault('HF_HUB_OFFLINE','1')
 if not HOSTED:
     load_dotenv(ROOT/'.env')
-POSTGRES=HOSTED and bool(os.getenv('DATABASE_URL'))
+POSTGRES=HOSTED and bool(os.getenv('DATABASE_URL','').strip())
 DATA=Path(os.environ.get('SAATI_DATA_DIR',str(ROOT/'data')))
 os.environ.setdefault('HF_MODULES_CACHE',str(DATA/'hf-modules'))
 os.environ.setdefault('NUMBA_CACHE_DIR',str(DATA/'numba-cache'))
@@ -50,6 +58,8 @@ DB=DATA/'saati.db'; LOCK=threading.RLock(); MAX_BODY=12*1024*1024
 Image.MAX_IMAGE_PIXELS=20_000_000
 
 def connect():
+    if HOSTED and not POSTGRES:
+        raise RuntimeError('Hosted accounts require PostgreSQL.')
     if POSTGRES:
         from cloud import postgres
         return postgres()
@@ -59,10 +69,19 @@ def connect():
     return db
 
 def init_db():
+    if HOSTED:
+        accounts.hosted_key(b'saati-pin-v1')
     UPLOADS.mkdir(parents=True,exist_ok=True)
     with connect() as db:
         if POSTGRES:
             db.lock('saati-schema')
+            # Reject accidentally changed keys before accepting any new accounts.
+            db.execute('CREATE TABLE IF NOT EXISTS account_keys (version INTEGER PRIMARY KEY, verifier BYTEA NOT NULL)')
+            verifier=accounts.hosted_key(b'saati-key-check-v1')
+            db.execute('INSERT INTO account_keys VALUES (1,?) ON CONFLICT DO NOTHING',(verifier,))
+            saved=db.execute('SELECT verifier FROM account_keys WHERE version=1').fetchone()
+            if not secrets.compare_digest(saved['verifier'],verifier):
+                raise RuntimeError('Account key mismatch')
             db.execute('CREATE TABLE IF NOT EXISTS product_photos (name TEXT PRIMARY KEY, owner TEXT NOT NULL, image BYTEA NOT NULL)')
         db.executescript('''CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY,state TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS listings (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL);
@@ -73,6 +92,8 @@ def init_db():
         accounts.initialize(db)
         speaker_service.initialize(db)
         voice_signin.initialize(db)
+        if not HOSTED:
+            accounts.upgrade_local_names(db)
         db.execute('DELETE FROM speaker_profiles WHERE expires<=?',(time.time(),))
 _ready=False
 def ensure_db():
@@ -155,7 +176,7 @@ def restore_photos(db,owner,names):
 
 
 def state_view(s,ai):
-    return {'active_task':s.get('active_task','questions' if s.get('conversation_mode')=='questions' else 'product'),'conversation_mode':s.get('conversation_mode','product'),'stage':s['stage'],'product':s['product'],'history':s['history'],'lyzr':getattr(ai,'configured',ai.ready),'vision_configured':vision_api.configured(),'auto_enhance':True,'marketplace':'demo','language':s.get('language','en-IN'),'market':s.get('market'),'photo_preview':s.get('photo_preview'),'material_market':s.get('material_market'),'material_request':s.get('material_request'),'packaging_request':s.get('packaging_request'),'packaging_result':s.get('packaging_result'),'search_configured':bool(os.getenv('SERPER_API_KEY','').strip()),'material_search_configured':material_search_configured(),'revision':s.get('revision',0),'approval_voice':bool(s.get('approval_voice',False)),'approval_language':s.get('approval_language')}
+    return {'active_task':s.get('active_task','questions' if s.get('conversation_mode')=='questions' else 'product'),'conversation_mode':s.get('conversation_mode','product'),'stage':s['stage'],'product':s['product'],'history':s['history'],'lyzr':getattr(ai,'configured',ai.ready),'vision_configured':vision_api.configured(),'auto_enhance':True,'marketplace':'demo','sandbox_required':os.getenv('MARKETPLACE_MODE')=='amazon_sandbox','language':s.get('language','en-IN'),'market':s.get('market'),'photo_preview':s.get('photo_preview'),'material_market':s.get('material_market'),'material_request':s.get('material_request'),'packaging_request':s.get('packaging_request'),'packaging_result':s.get('packaging_result'),'search_configured':bool(os.getenv('SERPER_API_KEY','').strip()),'material_search_configured':material_search_configured(),'revision':s.get('revision',0),'approval_voice':bool(s.get('approval_voice',False)),'approval_language':s.get('approval_language')}
 
 PUBLIC_TYPES={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
               '.json':'application/json; charset=utf-8','.js':'application/javascript; charset=utf-8'}
@@ -167,6 +188,23 @@ PUBLIC_FILES=frozenset({
 })
 
 class Handler(BaseHTTPRequestHandler):
+    def storage_ready(self):
+        try:
+            ensure_db()
+        except Exception as exc:
+            reason = type(exc).__name__
+            if HOSTED:
+                if not POSTGRES:
+                    reason = 'missing DATABASE_URL'
+                elif len(os.getenv('SAATI_PIN_SECRET', '').strip()) < 32:
+                    reason = 'missing or short SAATI_PIN_SECRET'
+                elif isinstance(exc, RuntimeError) and str(exc) == 'Account key mismatch':
+                    reason = 'SAATI_PIN_SECRET does not match this database'
+            logging.error('Storage initialization failed (%s)', reason)
+            self.send(503, {'error': 'Saathi could not open the account database. Please try again later.'})
+            return False
+        return True
+
     def photo_action(self,action):
         import product_images
         import photo_workflow
@@ -250,6 +288,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def transcribed_message(self):
         """Transcribe only. Existing /api/chat remains responsible for all actions."""
+        locale=None
         try:
             length=int(self.headers.get('Content-Length','0'))
             if not 0<length<=4*1024*1024:raise ValueError('Use a recording under 3 MB.')
@@ -280,7 +319,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(422,{'error':'Please record a clear message under twenty seconds.'})
         except Exception:
             logging.warning('Conversation transcription unavailable')
-            return self.send(503,{'error':'I could not process that recording. Please try again.'})
+            if locale=='as-IN':
+                return self.send(503,{'error':'Assamese voice recognition is unavailable. Please type in Assamese or switch to English, Hindi or Telugu.'})
+            return self.send(503,{'error':'I received the recording, but speech recognition is unavailable. Please type your message for now.'})
 
     def code_result(self,db,challenge,transcript,request_id):
         if self.has_access(db): return self.access_view(db)
@@ -398,6 +439,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not who: return self.send(401,{'error':'Sign in to your account first.'})
                 account=who['id']
                 if path=='/api/speaker/revoke':
+                    if POSTGRES:db.lock('voice-profile:'+account)
                     speaker_service.revoke(db,account)
                     db.execute("DELETE FROM access_login_grants WHERE account=? AND method='voice_experimental'",(account,))
                     return self.send(200,{'voice_enrolled':False})
@@ -416,6 +458,7 @@ class Handler(BaseHTTPRequestHandler):
                 profile=speaker_service.enroll(body.get('recordings'),account,notice=body['notice'])
                 encrypted=speaker_service.encrypt(asdict(profile),account,DATA)
                 with LOCK,connect() as db:
+                    if POSTGRES:db.lock('voice-profile:'+account)
                     current=accounts.account(db,self.sid)
                     if not current or current['id']!=account: return self.send(401,{'error':'Sign in again.'})
                     if speaker_service.revision(db,account)!=consent_revision:
@@ -446,16 +489,23 @@ class Handler(BaseHTTPRequestHandler):
         try: cookie.load(self.headers.get('Cookie',''))
         except Exception: pass
         sid=cookie['saati'].value if 'saati' in cookie else ''
-        self.new_cookie=not bool(re.fullmatch('[0-9a-f]{64}',sid)); return secrets.token_hex(32) if self.new_cookie else sid
+        if HOSTED:
+            from itsdangerous import BadSignature, Signer
+            try:
+                sid=Signer(accounts.hosted_key(b'saati-cookie-v1')).unsign(sid).decode()
+            except BadSignature:
+                sid=''
+        self.new_cookie=not bool(re.fullmatch('[0-9a-f]{64}',sid))
+        return secrets.token_hex(32) if self.new_cookie else sid
     def send(self,status,body,typ='application/json; charset=utf-8',cache_control='no-store'):
         if HOSTED and typ.startswith('text/html'):
             if isinstance(body,bytes): body=body.decode('utf-8')
             body=re.sub(r'<body(?=[\s>])','<body data-hosted="true"',body,count=1)
-            if not POSTGRES:
-                body=body.replace('</header>','</header><p class="demo-notice">Temporary demo · Use sample data only. Accounts and photos may reset.</p>',1)
-        if not HOSTED and sys.platform == 'darwin' and typ.startswith('text/html'):
+        if HOSTED and typ.startswith('text/html') and not HOSTED_VOICE:
+            body=re.sub(r'<body(?=[\s>])','<body data-voice-signin="unavailable"',body,count=1)
+        if not HOSTED and sys.platform=='darwin' and typ.startswith('text/html'):
             if isinstance(body,bytes): body=body.decode('utf-8')
-            body=re.sub(r'<body(?=[\s>])','<body data-mac-voice="true"',body,count=1)
+            body=re.sub(r'<body(?=[\s>])','<body data-local-telugu="true" data-mac-voice="true"',body,count=1)
         if typ.startswith('text/html') and not (Path(os.getenv('SAATI_TTS_MODELS','.models/mms'))/'manifest.json').is_file():
             if isinstance(body,bytes): body=body.decode('utf-8')
             body=re.sub(r'<body(?=[\s>])','<body data-speech="device"',body,count=1)
@@ -463,7 +513,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status); self.send_header('Content-Type',typ); self.send_header('Content-Length',str(len(body)))
         self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Cache-Control',cache_control); self.send_header('Referrer-Policy','no-referrer')
         self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'")
-        if getattr(self,'new_cookie',False): self.send_header('Set-Cookie',f'saati={self.sid}; Path=/; HttpOnly; SameSite=Strict'+('; Secure' if accounts.origin().startswith('https:') else ''))
+        if getattr(self,'new_cookie',False):
+            value=self.sid
+            if HOSTED:
+                from itsdangerous import Signer
+                value=Signer(accounts.hosted_key(b'saati-cookie-v1')).sign(value).decode()
+            self.send_header('Set-Cookie',f'saati={value}; Path=/; HttpOnly; SameSite=Strict'+('; Secure' if accounts.origin().startswith('https:') else ''))
         self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         path=urlparse(self.path).path
@@ -473,11 +528,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200,asset.read_bytes(),PUBLIC_TYPES[asset.suffix])
         if re.fullmatch(r'/assets/(?:namaste|ask-(?:all-)?(?:en|hi|as|te))\.wav',path):
             return self.send(200,(ROOT/'static'/path.lstrip('/')).read_bytes(),'audio/wav',cache_control='private, max-age=86400')
+        if re.fullmatch(r'/assets/journey-(?:en|hi|as|te)-IN-[a-z0-9-]+\.mp3',path):
+            asset=ROOT/'static'/path.lstrip('/')
+            if asset.is_file():return self.send(200,asset.read_bytes(),'audio/mpeg',cache_control='public, max-age=3600')
+            return self.send(404,{'error':'Guidance audio unavailable.'})
         if re.fullmatch(r'/assets/(?:fonts/)?[A-Za-z0-9_-]+\.(?:png|jpg|woff2|txt)',path):
             asset=ROOT/'static'/path.lstrip('/')
             if not asset.is_file():return self.send(404,{'error':'Asset unavailable.'})
             kind='image/png' if path.endswith('.png') else 'image/jpeg' if path.endswith('.jpg') else 'font/woff2' if path.endswith('.woff2') else 'text/plain; charset=utf-8'
             return self.send(200,asset.read_bytes(),kind,cache_control='private, max-age=86400')
+        if not self.storage_ready(): return
         self.sid=self.session()
         with connect() as db:
             who=accounts.account(db,self.sid)
@@ -555,11 +615,15 @@ class Handler(BaseHTTPRequestHandler):
                     if row:return self.send(200,bytes(row['image']),'image/png' if name.endswith('.png') else 'image/jpeg')
             if allowed and (UPLOADS/name).is_file(): return self.send(200,(UPLOADS/name).read_bytes(),'image/png' if name.endswith('.png') else 'image/jpeg')
         if path=='/listings' or re.fullmatch(r'/listing/[a-f0-9]{32}',path):
-            with connect() as db: listings,_=records(db,self.actor)
             import listing_view
-            with connect() as db:locale=get_state(db,self.actor).get('language','en-IN')
+            from assistant_tasks import sales_summary
+            with connect() as db:
+                listings,sales=records(db,self.actor)
+                state=get_state(db,self.actor)
+            locale=state.get('language','en-IN')
             if path=='/listings':
-                content=listing_view.catalog(listings,locale);page_class='catalog-page'
+                content=listing_view.catalog(listings,locale,sales_summary(state,listings,sales))
+                page_class='catalog-page'
             else:
                 item=next((x for x in listings if x['url']==path),None)
                 if not item:return self.send(404,{'error':'This page is not available.'})
@@ -574,16 +638,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200,page.replace('<!-- Listings -->',f'<section id="listingPage" data-published-id="{path.rsplit("/",1)[-1] if path!="/listings" else ""}" class="listing {page_class}">{content}</section>'),'text/html; charset=utf-8')
         return self.send(404,{'error':'This page is not available.'})
     def do_POST(self):
-        self.sid=self.session(); path=urlparse(self.path).path
+        path=urlparse(self.path).path
         if not self.valid_host(path): return
+        origin=self.headers.get('Origin')
+        if origin and origin!=accounts.origin(): return self.send(403,{'error':'Please open Saati directly in your browser.'})
+        if self.headers.get('Sec-Fetch-Site')=='cross-site': return self.send(403,{'error':'Please open Saati directly.'})
+        voice_login=path in {'/api/voice-login/start','/api/voice-login/verify','/api/speaker/enroll','/api/speaker/check'}
+        if HOSTED and (path in {'/api/access/recording','/api/transcribe'} or
+                       (voice_login and not HOSTED_VOICE)):
+            return self.send(503,{'error':'Voice processing is unavailable on this deployment. Use PIN sign-in. No voice trial was used.'})
+        if not self.storage_ready(): return
+        self.sid=self.session()
         with connect() as db:
             who=accounts.account(db,self.sid)
             self.actor=who["id"] if who else None
-        origin=self.headers.get('Origin'); host=self.headers.get('Host')
-        if origin and origin!=accounts.origin(): return self.send(403,{'error':'Please open Saati directly in your browser.'})
-        if self.headers.get('Sec-Fetch-Site')=='cross-site': return self.send(403,{'error':'Please open Saati directly.'})
         if path in {'/api/voice-login/start','/api/voice-login/verify'}:
-            return voice_signin.handle(self,path,connect,LOCK,DATA)
+            return voice_signin.handle(self,path,connect,LOCK,DATA,hosted=HOSTED)
         if path.startswith('/api/account/') or path.startswith('/api/speaker/'):
             return self.identity_route(path)
         if path=='/api/language-choice' and not HOSTED:
@@ -782,8 +852,6 @@ class Handler(BaseHTTPRequestHandler):
                     def save(x):
                         artisan=body.get('artisan')
                         if isinstance(artisan,str) and artisan.strip():x['artisan']=artisan.strip()[:80]
-                        # Real product publication remains in the local demo marketplace.
-                        # The separate Amazon sandbox button only sends its static test fixture.
                         db.execute('INSERT INTO listings(id,owner,data) VALUES (?,?,?)',(x['id'],self.actor,json.dumps(x,ensure_ascii=False)))
                         s['_navigate']=x['url']
                     question_mode=s.get('conversation_mode')=='questions'
@@ -893,7 +961,7 @@ def main():
 
 # Export the WSGI application even during deployment discovery.
 app = Flask(__name__, static_folder=None)
-make_app(Handler, ensure_db, app=app, public_files=PUBLIC_FILES)
+make_app(Handler, app=app)
 
 if __name__=='__main__':
     main()
