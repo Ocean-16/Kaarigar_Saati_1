@@ -287,7 +287,7 @@ class Handler(BaseHTTPRequestHandler):
             if action=='prepare' and bundle and not committed:product_images.discard(bundle,UPLOADS)
 
     def transcribed_message(self):
-        """Transcribe only. Existing /api/chat remains responsible for all actions."""
+        """Transcribe only. The chat and orders endpoints still authorize their own updates."""
         locale=None
         try:
             length=int(self.headers.get('Content-Length','0'))
@@ -298,8 +298,16 @@ class Handler(BaseHTTPRequestHandler):
             if locale not in ('en-IN','hi-IN','as-IN','te-IN'):
                 raise ValueError('Recorded speech supports English, Hindi, Assamese and Telugu. Choose one of these languages.')
             expected=body.get('expected_revision');stage=body.get('expected_stage')
+            order_id=body.get('order_id');expected_status=body.get('expected_status')
+            if order_id is not None and (not isinstance(order_id,str) or not re.fullmatch(r'[a-f0-9]{32}',order_id) or expected_status not in dispatch_orders.STAGES[:-1]):
+                raise ValueError('Choose an active order.')
             def current(db):
                 if not self.has_access(db):return 403,'Please sign in and choose how to continue before recording.'
+                if order_id is not None:
+                    order=dispatch_orders.find(db,self.actor,order_id)
+                    if not order:return 404,'Order not found.'
+                    if order['status']!=expected_status:return 409,'The order status changed. Open Orders and try again.'
+                    return None
                 state=get_state(db,self.actor)
                 if type(expected) is not int or expected!=state.get('revision',0) or stage!=state['stage']:
                     return 409,'Your conversation changed. Please listen to the latest reply and record again.'
@@ -307,8 +315,9 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK,connect() as db:
                 error=current(db)
                 if error:return self.send(error[0],{'error':error[1]})
-            from recognition_service import transcribe_message
-            text=transcribe_message(body.get('recording'),locale)
+            from recognition_service import transcribe_message, transcribe_order_status
+            recognizer=transcribe_order_status if order_id is not None else transcribe_message
+            text=recognizer(body.get('recording'),locale)
             if not isinstance(text,str) or not text.strip():
                 return self.send(422,{'error':'I could not hear a clear message. Tap the microphone and record again.','reason':'no_speech'})
             with LOCK,connect() as db:

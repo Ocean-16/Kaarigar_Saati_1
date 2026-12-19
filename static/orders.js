@@ -24,7 +24,22 @@
  };
  const words=()=>packs[selected()]||packs['en-IN'];
  const helpWords=()=>options[selected()]||options['en-IN'];
+ const voiceLabels={
+  'en-IN':{opening:'Opening mic…',finish:'Finish recording',processing:'Recognizing…',listen:s=>'Listening… Say “'+s+'”. Tap Finish recording when done.',say:s=>'Say “'+s+'” to update this order.',heard:t=>'I heard “'+t+'”.',already:s=>'This order is already '+s.toLowerCase()+'.',saving:'Updating order…',wait:'Please wait a moment and try again.'},
+  'hi-IN':{opening:'माइक खुल रहा है…',finish:'रिकॉर्डिंग पूरी करें',processing:'समझ रही हूँ…',listen:s=>'सुन रही हूँ। “'+s+'” बोलें। फिर रिकॉर्डिंग पूरी करें।',say:s=>'इस ऑर्डर की स्थिति बदलने के लिए “'+s+'” बोलें।',heard:t=>'मैंने सुना “'+t+'”।',already:s=>'इस ऑर्डर की स्थिति पहले से '+s+' है।',saving:'ऑर्डर अपडेट हो रहा है…',wait:'एक पल रुककर फिर कोशिश करें।'},
+  'as-IN':{opening:'মাইক খুলি আছে…',finish:'কোৱা শেষ কৰক',processing:'বুজিবলৈ চেষ্টা কৰি আছোঁ…',listen:s=>'শুনি আছোঁ। “'+s+'” বুলি কওক। তাৰ পাছত কোৱা শেষ কৰক।',say:s=>'এই অৰ্ডাৰৰ অৱস্থা সলাবলৈ “'+s+'” বুলি কওক।',heard:t=>'মই শুনিলোঁ “'+t+'”।',already:s=>'এই অৰ্ডাৰৰ অৱস্থা ইতিমধ্যে '+s+'।',saving:'অৰ্ডাৰ সলনি হৈ আছে…',wait:'অলপ ৰৈ আকৌ চেষ্টা কৰক।'},
+  'te-IN':{opening:'మైక్ తెరుస్తున్నాం…',finish:'రికార్డింగ్ పూర్తి చేయండి',processing:'మాటలు గుర్తిస్తున్నాం…',listen:s=>'వింటున్నాను. “'+s+'” అని చెప్పండి. తర్వాత రికార్డింగ్ పూర్తి చేయండి.',say:s=>'ఈ ఆర్డర్ స్థితిని మార్చడానికి “'+s+'” అని చెప్పండి.',heard:t=>'నేను విన్నది “'+t+'”.',already:s=>'ఈ ఆర్డర్ స్థితి ఇప్పటికే '+s+'.',saving:'ఆర్డర్ నవీకరిస్తున్నాం…',wait:'కొద్దిసేపు ఆగి మళ్లీ ప్రయత్నించండి.'}
+ };
+ const voiceWords=()=>voiceLabels[selected()]||voiceLabels['en-IN'];
+ const statusCommands={
+  'en-IN':['Packing complete','Order dispatched','Order delivered'],
+  'hi-IN':['ऑर्डर पैक हो गया','ऑर्डर भेज दिया','ऑर्डर पहुँच गया'],
+  'as-IN':['অৰ্ডাৰ পেক কৰা হৈছে','অৰ্ডাৰ পঠাই দিলোঁ','অৰ্ডাৰ ডেলিভাৰী হৈছে'],
+  'te-IN':['ఆర్డర్ ప్యాక్ అయింది','ఆర్డర్ పంపించాను','ఆర్డర్ డెలివరీ అయింది']
+ };
+ const commandFor=status=>(statusCommands[selected()]||statusCommands['en-IN'])[stages.indexOf(status)-1];
  let orders=[],known=null,reading=false,run=0,recordId=null,packId=null,writing=false,loading=false,noticeTimer,refreshVersion=0,packingSegments=[];
+ let feedbackId=null,feedbackText='',feedbackPhase='idle';
  const make=(tag,cls,txt)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(txt!==undefined)el.textContent=txt;return el};
  const button=(label,action,cls='')=>{const el=make('button',cls,label);el.type='button';el.onclick=action;return el};
  const counts=()=>[orders.filter(o=>o.status==='New').length,orders.filter(o=>o.status!=='Delivered').length,orders.filter(o=>o.status==='Delivered').length];
@@ -37,7 +52,7 @@
  }
  function stop(){run++;if(reading)window.saatiStopGuidance?.();reading=false;control()}
  async function narrate(segments,returnToTop=false){
-  stop();pauseVoice();reading=true;control();
+  stop();clearVoice();pauseVoice();reading=true;control();
   const version=++run;
   try{await window.saatiOrderGuide?.(segments,selected())}
   finally{if(version===run){reading=false;control();if(returnToTop&&dialog.open)dialog.scrollTop=0}}
@@ -101,6 +116,7 @@
    const mic=button(w.voice,()=>voice(o),'order-mic');mic.id='orderMic-'+o.id;actions.append(mic);
   }
   card.append(actions);
+  const note=make('p','order-voice-feedback');note.id='orderVoice-'+o.id;note.hidden=true;note.setAttribute('role','status');note.setAttribute('aria-live','polite');card.append(note);
   if(packId===o.id){
    const panel=make('div','order-packing-panel');
    const pieces=make('p','',w.packIntro(w.count(o.quantity),speakable(title(o),w.unknown)));
@@ -123,6 +139,7 @@
    const link=make('a','order-link',w.market+' →');link.href='/marketplace';
    list.append(make('p','order-empty',w.empty),link);
   }else for(const o of orders)list.append(details(o));
+  paintVoice();
  }
  function notify(n){
   if(!n)return;
@@ -152,64 +169,125 @@
  async function open(){
   if(!ready||dialog.open)return;
   window.saatiStopGuidance?.();pauseVoice();$('orderNotice').hidden=true;
-  packId=null;dialog.showModal();dialog.scrollTop=0;$('ordersStatus').textContent='';await refresh(false,true);
+  clearVoice();feedbackId=null;feedbackText='';packId=null;dialog.showModal();dialog.scrollTop=0;$('ordersStatus').textContent='';await refresh(false,true);
   if(dialog.open)summary();
  }
  function showPacking(o){
-  stop();pauseVoice();
+  stop();clearVoice();pauseVoice();
   packId=packId===o.id?null:o.id;render();
   if(!packId)return;
   const w=words();
   const segments=[[w.packIntro(w.count(o.quantity),speakable(title(o),w.unknown)),'order-'+o.id]];
   narrate([...segments,...packingSegments]);
  }
- async function change(o,status){
+ async function change(o,status,fromVoice=false){
   if(writing)return;
-  stop();pauseVoice();writing=true;refreshVersion++;loading=false;
+  stop();clearVoice();pauseVoice();writing=true;refreshVersion++;loading=false;
   try{
    const {order}=await call('/api/orders/status',{id:o.id,status});
    orders=orders.map(row=>row.id===o.id?order:row).sort((a,b)=>stages.indexOf(a.status)-stages.indexOf(b.status));recordId=null;packId=null;render();
-   $('ordersStatus').textContent=words().saved+' ✓ · '+order.code;
+   const saved=words().saved+' ✓ · '+words().stages[stages.indexOf(order.status)];
+   if(fromVoice)feedback(o.id,saved);else $('ordersStatus').textContent=saved+' · '+order.code;
    window.saatiFlower?.bloom();
    narrate([[words().saved+'. '+words().stages[stages.indexOf(order.status)],'order-'+o.id]]);
-  }catch(error){$('ordersStatus').textContent=error.message}
+  }catch(error){if(fromVoice)feedback(o.id,error.message);else $('ordersStatus').textContent=error.message}
   finally{writing=false}
  }
  function parseStatus(text){
-  const value=text.trim().toLowerCase().replace(/[.!?।]+$/,'').replace(/[’']/g,'');
-  if(/\bnot\b|\bdon't\b|\bno\b|नहीं|নহয়|కాదు/.test(value))return null;
-  const patterns=[
-   /^(?:mark (?:this order |the order |it )?(?:as )?)?packed$|^पैक (?:हो गया|कर दिया)(?: है)?$|^পেক কৰা হল$|^ప్యాక్ అయింది$/i,
-   /^(?:mark (?:this order |the order |it )?(?:as )?)?(?:dispatched|shipped)$|^भेज दिया(?: है)?$|^পঠোৱা হল$|^పంపించాను$|^పంపించారు$/i,
-   /^(?:mark (?:this order |the order |it )?(?:as )?)?delivered$|^पहुँच गया(?: है)?$|^पहुंच गया(?: है)?$|^পালে$|^చేరింది$/i
+  // Require an affirmative status command, not a question, negation or ambiguous list.
+  const raw=String(text||'').normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").trim();
+  if(/[?？]/.test(raw)||/\b(?:not|no|never|don'?t|didn'?t|haven'?t|hasn'?t|isn'?t|aren'?t|will|going to|what|when|why|how|whether|yet)\b|नहीं|नही|मत |क्या|कब|कैसे|নহয়|নহয়|নাই|নকৰ|নহ'ল|কেতিয়া|কেনেকৈ|কিবা|కాదు|లేదు|వద్దు|ఎప్పుడు|ఎలా|చేయలేదు/.test(raw))return null;
+  const value=raw.replace(/['’]/g,'').replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').replace(/\s+/g,' ').trim();
+  const packed=[
+   /\bpacked\b|\b(?:packing|facking) (?:is )?(?:done|complete|completed|finished)\b|\b(?:i|we) (?:have )?(?:pact|fact) (?:the |this )?order\b|^(?:pack|packing|mark (?:as )?pack)$/u,
+   /(?:पैक|पेक|पैकिंग)\s*(?:हो|कर|किय|की|गय|दी|पूर्ण|पूर)|पैक्ड|\bpack (?:ho gaya|kar diya|kiya|chesanu|chesaanu|ayindi)\b/u,
+   /(?:পেক|প্যাক|পেকিং|প্যাকিং)\s*(?:কৰ|হল|হ ল|হৈ|হয়|সম্পূৰ্ণ)|(?:অৰ্ডাৰ|অর্ডাৰ|বৰ্ডাৰ)\s+(?:টেক|পে)\s+কৰ/u,
+   /(?:ప్యాక్|పేక్|ప్యాకింగ్)\s*(?:అయి|చేశ|చేస|పూర్తి|చెయ్య)|ప్యాక్డ్/u
   ];
-  const i=patterns.findIndex(pattern=>pattern.test(value));return i<0?null:stages[i+1];
+  const dispatched=[
+   /\b(?:dispatched|shipped|sent out)\b|\b(?:dispatch|shipping) (?:is )?(?:done|complete|completed)\b|^(?:dispatch|ship|sent|mark (?:as )?dispatch)$|\b(?:i |we )?(?:have )?sent (?:it|the order|the parcel)\b/u,
+   /भेज(?: दिया| दी| दिए|ा|ी|े| चुका| चुकी)|डिस्पैच\s*(?:हो|कर|किय)|शिप\s*(?:हो|कर|किय)|रवाना\s*(?:हो|कर|किय)|\bbhej (?:diya|di|chuka)\b/u,
+   /পঠ(?:োৱা|াই|ালো|ালোঁ|াইছো)|প্ৰেৰণ\s*(?:কৰ|হৈ)|ডিস্পেচ\s*(?:কৰ|হৈ)/u,
+   /\b(?:pampinchanu|pampaanu|pampanu)\b|పంప(?:ి|ా)|పంపించ|(?:డిస్పాచ్|డిస్పేచ్|షిప్)\s*(?:అయి|చేశ|చేస|పూర్తి)/u
+  ];
+  const delivered=[
+   /\bdelivered\b|\bdelivery (?:is )?(?:done|complete|completed|finished)\b|^(?:deliver|received|mark (?:as )?deliver)$|\b(?:customer|buyer) (?:has )?received\b/u,
+   /(?:पहुँच|पहुंच|पहुच|पहुंच|पहोंच)\s*(?:गय|चुक|ा|ी|े)|(?:डिलीवर|डिलिवर|डिलीवरी|डिलिवरी)\s*(?:हो|कर|किय|पूर)|(?:ग्राहक|कस्टमर)\s*को\s*(?:मिल|प्राप्त)|\b(?:pahunch gaya|pahuch gaya)\b/u,
+   /পালে|পাইছে|পাই গ ল|পালেহি|(?:ডেলিভাৰী|ডেলিভারি)\s*(?:হৈ|হল|হ ল|কৰ)/u,
+   /\b(?:cherindi|andindi)\b|చేర(?:ి|ు)|అంది(?:ంది|ం)|అందుకు(?:న్నారు|ంది)|(?:డెలివరీ|డెలివర్)\s*(?:అయి|చేశ|చేస|పూర్తి)/u
+  ];
+  // The regional model occasionally emits these Telugu sounds in Devanagari.
+  if(selected()==='te-IN'&&/^(?:चेरीदी|चेरिंदी|चेरिंदि)$/.test(value))return 'Delivered';
+  const matches=[packed,dispatched,delivered].map((group,i)=>group.some(pattern=>pattern.test(value))?stages[i+1]:null).filter(Boolean);
+  return matches.length===1?matches[0]:null;
+ }
+ function paintVoice(){
+  if(!feedbackId)return;
+  const note=$('orderVoice-'+feedbackId), mic=$('orderMic-'+feedbackId);
+  if(note){note.textContent=feedbackText;note.hidden=!feedbackText;note.dataset.phase=feedbackPhase;}
+  if(mic){
+   const labels=voiceWords(),active=recordId===feedbackId;
+   mic.textContent=active?(feedbackPhase==='recording'?labels.finish:feedbackPhase==='processing'?labels.processing:labels.opening):words().voice;
+   mic.disabled=(active&&feedbackPhase==='opening')||feedbackPhase==='processing';
+   mic.setAttribute('aria-pressed',String(active&&feedbackPhase==='recording'));
+  }
+ }
+ function feedback(id,text,phase='idle'){
+  if(feedbackId&&feedbackId!==id){feedbackText='';feedbackPhase='idle';paintVoice();}
+  feedbackId=id;feedbackText=text;feedbackPhase=phase;paintVoice();
+ }
+ function clearVoice(){
+  const previous=recordId;
+  recordId=null;
+  if(previous&&feedbackId===previous){feedbackText='';feedbackPhase='idle';paintVoice();}
  }
  function voice(o){
   if(writing)return;
-  if(recordId===o.id&&recognition?.bookCallback){if(recognition.browser)recognition.browser.stop();else if(!recognition.preparing)submitRecording(recognition);return}
-  stop();pauseVoice();recordId=o.id;voiceOn=true;
-  $('ordersStatus').textContent=words().commands;
+  if(recordId===o.id&&recognition?.bookCallback){
+   if(recognition.browser)recognition.browser.stop();
+   else if(!recognition.preparing&&!recognition.submitted)submitRecording(recognition);
+   return;
+  }
+  if(voiceTranscribing&&recordId){feedback(recordId,voiceWords().processing,'processing');return;}
+  if(busy||document.hidden){feedback(o.id,voiceWords().wait);return;}
+  stop();clearVoice();pauseVoice();recordId=o.id;voiceOn=true;
+  const expected=stages[stages.indexOf(o.status)+1],phrase=commandFor(expected);
+  feedback(o.id,voiceWords().say(phrase),'opening');
   listen(text=>{
+   if(!dialog.open||recordId!==o.id)return;
    recordId=null;
-   const status=parseStatus(text);
-   if(status)change(o,status);else{$('ordersStatus').textContent=words().failed;render()}
-  });
+   const current=orders.find(row=>row.id===o.id),status=parseStatus(text),labels=voiceWords();
+   const next=current&&stages[stages.indexOf(current.status)+1];
+   const message=labels.heard(text);
+   if(!status){feedback(o.id,message+' '+labels.say(phrase));return;}
+   if(current?.status===status){feedback(o.id,message+' '+labels.already(words().stages[stages.indexOf(status)]));return;}
+   if(!next||status!==next){
+    feedback(o.id,message+' '+(next?labels.say(commandFor(next)):labels.already(words().stages[3])));
+    return;
+   }
+   feedback(o.id,message+' '+labels.saving,'processing');
+   change(current,status,true);
+  },{id:o.id,status:o.status});
  }
  function status(text){
-  if(!dialog.open||!recordId)return;
-  $('ordersStatus').textContent=text||words().commands;
-  const mic=$('orderMic-'+recordId);
-  if(mic){mic.textContent=recognition?.bookCallback?words().stop:words().voice;mic.setAttribute('aria-pressed',String(!!recognition?.bookCallback))}
+  if(!dialog.open||!recordId||!text)return;
+  const id=recordId,order=orders.find(o=>o.id===id);
+  const next=order&&commandFor(stages[stages.indexOf(order.status)+1]);
+  if(recognition?.bookCallback){
+   const phase=recognition.preparing?'opening':voiceTranscribing||recognition.submitted?'processing':'recording';
+   feedback(id,phase==='recording'?voiceWords().listen(next):text,phase);
+  }else if(!voiceOn){
+   recordId=null;feedback(id,text);
+  }
  }
- function close(){stop();pauseVoice();recordId=null;if(dialog.open)dialog.close()}
+ function close(){stop();clearVoice();pauseVoice();if(dialog.open)dialog.close()}
  $('openOrders').onclick=open;
  $('ordersPackaging').onclick=()=>{close();syncLang($('startLanguage').value);selectTaskContext('packaging help');choose('chat');send('packaging help')};$('ordersHear').onclick=()=>reading?stop():summary();$('ordersClose').onclick=close;
- dialog.oncancel=e=>{e.preventDefault();close()};dialog.onclose=()=>{stop();if(recordId)pauseVoice();recordId=null};
+ dialog.oncancel=e=>{e.preventDefault();close()};dialog.onclose=()=>{stop();if(recordId){clearVoice();pauseVoice()}};
  $('startLanguage').addEventListener('change',()=>{updateBadge();if(dialog.open){stop();render();summary()}});
  window.saatiReady.then(()=>{refresh();setInterval(()=>{if(!document.hidden)refresh()},8000)});
  window.addEventListener('focus',()=>{if(ready)refresh()});
- window.saatiOrders={status,accept(text){
+ window.saatiOrders={status,parseStatus,accept(text){
   if(/^(?:(?:open|show|check)(?: my)? )?(?:orders|orders and dispatch|pending orders|new orders|dispatch|ऑर्डर|अর্ডাৰ|অৰ্ডাৰ|ఆర్డర్లు)[.!?।]*$/i.test(text.trim())){open();return true}
   return false;
  }};

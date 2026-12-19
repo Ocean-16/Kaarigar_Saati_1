@@ -699,6 +699,6 @@ The hosted interface accepts spoken language names and conversation input throug
 
 The daybook combines sales and expenses with the daily order count, profit and
 target. The dedicated Orders & Dispatch section includes sample orders, packaging
-guidance, printable shipping labels, and simulated tracking. Marketplace checkout
+guidance with craft-specific wrapping and card-design previews, printable shipping labels, and simulated tracking. Use Say status on an order to speak its next dispatch step and see the recognition feedback on that order. Marketplace checkout
 links can create orders for the signed-in artisan. PIN sign-in is available on
 hosted deployments; experimental voice sign-in requires the hosted voice bundle.

@@ -4,8 +4,8 @@ from urllib.parse import urlencode
 
 START = re.compile(r'\b(?:packaging|how to pack|how (?:do|can|should) i pack|packing advice)\b|पैकेजिंग|पैकिंग|पैक कैसे|পেকেজিং|পেকিং|ప్యాకింగ్|ప్యాకేజింగ్', re.I)
 SUPPLIERS = re.compile(r'(?:packaging|packing).*(?:suppliers?|shops?|wholesalers?)|(?:suppliers?|shops?).*(?:packaging|packing)|पैकिंग.*(?:दुकान|सप्लायर)|পেকিং.*দোকান|ప్యాకింగ్.*దుకాణ', re.I)
-TEXTILE = re.compile(r'cloth|textile|saree|sari|shawl|embroid|fabric|garment|woven scarf|कपड़|साड़ी|शॉल|कढ़ाई|বস্ত্ৰ|কাপোৰ|শাৰী|వస్త్ర|చీర|బట్ట', re.I)
-BREAKABLE = re.compile(r'pottery|ceramic|terracotta|clay pot|glass|porcelain|मिट्टी के बर्तन|मटका|काँच|कांच|चीनी मिट्टी|মাটিৰ পাত্ৰ|কাঁচ|మట్టి పాత్ర|గాజు', re.I)
+TEXTILE = re.compile(r'cloth|textile|saree|sari|shawl|stole|scarf|embroid|fabric|garment|handloom|कपड़|साड़ी|शॉल|कढ़ाई|বস্ত্ৰ|কাপোৰ|শাৰী|వస్త్ర|చీర|బట్ట', re.I)
+BREAKABLE = re.compile(r'pottery|ceramic|terracotta|clay pot|vase|planter|diya|glass|porcelain|मिट्टी के बर्तन|मटका|काँच|कांच|चीनी मिट्टी|মাটিৰ পাত্ৰ|কাঁচ|మట్టి పాత్ర|గాజు', re.I)
 
 WORDS = {
     'en-IN': dict(
@@ -86,26 +86,79 @@ def supplier_link(query):
     return 'https://www.google.com/maps/search/?' + urlencode({'api': '1', 'query': query})
 
 
+CRAFT_PATTERNS = {
+    'jewellery': re.compile(r'jewel|earring|pendant|necklace|bangle|bracelet|आभूषण|झुमक|हार|चूड़ी|গহনা|অলংকাৰ|నగలు|చెవిపోగు', re.I),
+    'paper': re.compile(r'madhubani|painting|paper art|paper craft|printmaking|art print|poster|चित्र|पेंटिंग|कागज़ की कला|চিত্ৰ|কাগজৰ শিল্প|చిత్రం|కాగితం కళ', re.I),
+    'basket': re.compile(r'basket|bamboo|cane|rattan|टोकरी|बाँस|बांस|পাচি|বাঁহ|బుట్ట|వెదురు', re.I),
+    'wood': re.compile(r'wood|carved box|लकड़ी|কাঠ|చెక్క', re.I),
+    'textile': TEXTILE,
+    'pottery': BREAKABLE,
+}
+
+
+def craft_type(product, category=''):
+    """The craft determines presentation; fragility separately determines protection."""
+    known = {'Pottery':'pottery','Basketry':'basket','Textiles':'textile','Woodwork':'wood'}
+    if category in known:
+        return known[category]
+    return next((craft for craft, pattern in CRAFT_PATTERNS.items() if pattern.search(product)), 'other')
+
+
 def package_type(request):
-    if request['fragile'] or BREAKABLE.search(request['product']):return 'fragile'
-    if TEXTILE.search(request['product']):return 'textile'
-    if re.search(r'basket|bamboo|टोकरी|बाँस|পাচি|বাঁহ|బుట్ట|వెదురు',request['product'],re.I):return 'basket'
-    return 'other'
+    craft = craft_type(request['product'], request.get('category', ''))
+    if request['fragile'] or BREAKABLE.search(request['product']) or craft == 'pottery':
+        return 'fragile'
+    return craft
+
+SPECIAL_TIPS = {
+    'en-IN': {
+        'basket':'Pad the base, rim and handles, and choose a box that will not press on the weave.',
+        'wood':'Wrap carved edges in soft paper and protect corners with cardboard guards. Use a fitted box.',
+        'jewellery':'Keep each piece separate on a backing card or in a soft pouch. Place the pieces inside a small rigid box.',
+        'paper':'Protect the artwork from moisture and bending with clean paper and rigid boards or a suitable art mailer.',
+    },
+    'hi-IN': {
+        'basket':'टोकरी के नीचे, किनारों और हैंडल पर गद्दी लगाएँ। ऐसा डिब्बा लें जो बुनाई को दबाए नहीं।',
+        'wood':'नक्काशी और कोनों को मुलायम कागज़ और गत्ते से बचाएँ। सही नाप का डिब्बा लें।',
+        'jewellery':'हर गहने को कार्ड या मुलायम थैली में अलग रखें। छोटे मज़बूत डिब्बे में पैक करें।',
+        'paper':'चित्र को नमी और मुड़ने से बचाने के लिए साफ़ कागज़ और मज़बूत बोर्ड का उपयोग करें।',
+    },
+    'as-IN': {
+        'basket':'পাচিৰ তল, কাষ আৰু হাতলত গাদী দিয়ক। বুননিত হেঁচা নপৰা বাকচ লওক।',
+        'wood':'খোদাই আৰু চুক কোমল কাগজ আৰু কাৰ্টনেৰে সুৰক্ষিত কৰক। সঠিক জোখৰ বাকচ লওক।',
+        'jewellery':'প্ৰতিটো গহনা কাৰ্ড বা কোমল মোনাত বেলেগকৈ ৰাখি সৰু মজবুত বাকচত পেক কৰক।',
+        'paper':'চিত্ৰখন সেমেকা আৰু ভাঁজৰ পৰা বচাবলৈ পৰিষ্কাৰ কাগজ আৰু মজবুত বৰ্ড লওক।',
+    },
+    'te-IN': {
+        'basket':'బుట్ట అడుగు, అంచు, హ్యాండిల్‌కు గద్దీ పెట్టండి. అల్లిక నలగని పెట్టె ఎంచుకోండి.',
+        'wood':'చెక్కిన అంచులను, మూలలను మెత్తని కాగితం, అట్టతో రక్షించండి. సరైన పెట్టె వాడండి.',
+        'jewellery':'ప్రతి ఆభరణాన్ని కార్డు లేదా మెత్తని సంచిలో విడిగా ఉంచి చిన్న బలమైన పెట్టెలో పెట్టండి.',
+        'paper':'చిత్రం తేమకు గురికాకుండా, మడవకుండా శుభ్రమైన కాగితం, గట్టి అట్టలతో రక్షించండి.',
+    }
+}
 
 
-def advice(request, words):
+def advice(request, words, locale='en-IN'):
     category = package_type(request)
-    if category == 'fragile':
-        tip, query = 'fragile_tip', 'corrugated boxes and protective packaging suppliers near me'
-    elif category == 'textile':
-        tip, query = 'textile_tip', 'paper mailers tissue paper packaging suppliers near me'
-    else:
-        tip, query = 'other_tip', 'kraft paper corrugated box suppliers near me'
+    craft = craft_type(request['product'], request.get('category',''))
+    queries = {
+        'fragile':'corrugated boxes and protective packaging',
+        'textile':'paper mailers tissue paper packaging',
+        'basket':'basket shipping cartons kraft paper',
+        'wood':'corrugated boxes corner guards',
+        'jewellery':'small jewellery boxes cotton pouches packaging',
+        'paper':'rigid flat mailers archival paper packaging',
+    }
+    tip = words['fragile_tip'] if category == 'fragile' else words['textile_tip'] if category == 'textile' else words['other_tip']
+    special = SPECIAL_TIPS.get(locale, SPECIAL_TIPS['en-IN']).get(craft)
+    if special:
+        tip = tip + ' ' + special if category == 'fragile' else special
+    query = queries.get(category,'kraft paper corrugated box')+' suppliers near me'
     budget = 'low' if request['budget'] <= 30 else 'regular'
     link = supplier_link(query)
-    reply = '\n\n'.join([words[tip]+' '+words[request['size']], words[budget],
+    reply = '\n\n'.join([tip+' '+words[request['size']], words[budget],
                        words['brand'], words['supplier_tip']+'\n'+link])
-    return reply, {'category':category, 'product':request['product'], 'size':request['size'], 'budget':request['budget'], 'supplier_url':link}
+    return reply, {'category':category, 'craft':craft, 'product':request['product'], 'size':request['size'], 'budget':request['budget'], 'supplier_url':link}
 
 
 def flow(state, text, begin=False):
@@ -129,7 +182,9 @@ def flow(state, text, begin=False):
     value = text.strip().rstrip('.!?।')
     if field == 'product':
         if re.search(r'my (?:current )?product|मेरा सामान|মোৰ সামগ্ৰী|నా వస్తువు', value, re.I):
-            value = state.get('product', {}).get('name', '')
+            saved = state.get('product', {})
+            value = saved.get('name', '')
+            request['category'] = saved.get('category','')
         if value and len(value) <= 120:
             request['product'] = value
     elif field == 'size':
@@ -153,6 +208,6 @@ def flow(state, text, begin=False):
             state['packaging_request'] = request
             return task_reply(state, words[field])
     state.pop('packaging_request', None)
-    reply,result=advice(request, words)
+    reply,result=advice(request, words, state.get('language','en-IN'))
     state['packaging_result']=result
     return task_reply(state, reply)

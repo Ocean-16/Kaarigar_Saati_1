@@ -67,7 +67,8 @@ async function submitRecording(r){
   const recording=await encodedMessage(blob);
   if(r!==recognition||r.g!==generation||!voiceOn)return;
   r.controller=new AbortController();r.deadline=setTimeout(()=>r.controller.abort(),90000);
-  const result=await call('/api/transcribe',{recording,language:r.lang,expected_revision:r.revision,expected_stage:r.stage},r.controller.signal);
+  const context=r.order?{order_id:r.order.id,expected_status:r.order.status}:{expected_revision:r.revision,expected_stage:r.stage};
+  const result=await call('/api/transcribe',{recording,language:r.lang,...context},r.controller.signal);
   clearTimeout(r.deadline);
   if(r!==recognition||r.g!==generation||!voiceOn)return;
   if(!result.text?.trim())throw new Error('No clear speech');
@@ -77,8 +78,8 @@ async function submitRecording(r){
   if(await send(result.text,{voice:true,language:r.lang,expected_revision:r.revision,expected_stage:r.stage}))$('message').value='';
  }catch(error){
   if(r!==recognition||r.g!==generation)return;
-  if(error.status===409){try{state=await call('/api/state');syncLang(state.language)}catch(_){}}
-  $('error').textContent=error.status===401||error.status===403?'Please sign in and choose how to continue.':error.status===409?'The conversation changed. Please record again.':recordingWords().failed;
+  if(error.status===409&&!r.order){try{state=await call('/api/state');syncLang(state.language)}catch(_){}}
+  $('error').textContent=error.status===401||error.status===403?'Please sign in and choose how to continue.':error.status===409?(r.order?error.message:'The conversation changed. Please record again.'):recordingWords().failed;
   pauseVoice($('error').textContent);
  }finally{releaseRecording(r);if(recognition===r){recognition=null;voiceTranscribing=false;}render();}
 }
@@ -107,14 +108,14 @@ if(speechPreference){
   try{window.localStorage?.setItem('saati-browser-speech',speechPreference.checked?'on':'off');}catch(_){}
  };
 }
-function listenInBrowser(Speech,bookCallback){
- const r={bookCallback,g:generation,lang:selected(),revision:state.revision,stage:state.stage};
+function listenInBrowser(Speech,bookCallback,order){
+ const r={bookCallback,order,g:generation,lang:selected(),revision:state.revision,stage:state.stage};
  const current=()=>recognition===r&&r.g===generation&&voiceOn&&!document.hidden;
  function fallback(){
   if(!current())return;
   localOnly.add(r.lang);stopRecognition();
   if(!recordWords[r.lang]||(document.body?.dataset?.hosted&&document.body?.dataset?.voiceServer!=='true'))return pauseVoice(recordingWords().unsupported);
-  listen(bookCallback);
+  listen(bookCallback,order);
  }
  recognition=r;
  try{
@@ -136,6 +137,7 @@ function listenInBrowser(Speech,bookCallback){
   };
   speech.onend=()=>{
    if(!current())return;
+   if(bookCallback)return pauseVoice(recordingWords().failed);
    recognition=null;r.browser=null;
    if(++silentRuns>=3)return pauseVoice(recordingWords().failed);
    voiceStatus(recordingWords().ready);scheduleListen(600);
@@ -147,15 +149,15 @@ function listenInBrowser(Speech,bookCallback){
   fallback();
  }
 }
-async function listen(bookCallback){
+async function listen(bookCallback,order){
  if(!voiceOn||(!bookCallback&&mode!=='voice')||busy||voiceTranscribing||speaking||recognition||document.hidden)return;
  const Speech=browserRecognizer();
- if(Speech&&speechPreference?.checked&&!localOnly.has(selected())){window.saatiStopGuidance?.();return listenInBrowser(Speech,bookCallback);}
+ if(Speech&&speechPreference?.checked&&!localOnly.has(selected())){window.saatiStopGuidance?.();return listenInBrowser(Speech,bookCallback,order);}
  if(document.body?.dataset?.hosted==='true'&&document.body?.dataset?.voiceServer!=='true')return pauseVoice(recordingWords().unsupported);
  if(!window.MediaRecorder||!window.navigator?.mediaDevices?.getUserMedia){pauseVoice(recordingWords().unsupported);return;}
  if(!recordWords[selected()]){pauseVoice('Recorded speech supports English, Hindi, Assamese and Telugu. Please choose one of these languages.');return;}
  window.saatiStopGuidance?.();
- const r={bookCallback,g:generation,revision:state.revision,stage:state.stage,lang:selected(),chunks:[],preparing:true,submitted:false};recognition=r;
+ const r={bookCallback,order,g:generation,revision:state.revision,stage:state.stage,lang:selected(),chunks:[],preparing:true,submitted:false};recognition=r;
  voiceStatus(recordingWords().ready);render();$('error').textContent='';
  try{
   const stream=await window.navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});
@@ -168,7 +170,7 @@ async function listen(bookCallback){
   r.recorder.onerror=()=>{if(recognition===r)pauseVoice(recordingWords().failed);};
   r.recorder.onstop=()=>{if(recognition===r&&!r.submitted)submitRecording(r);};
   r.started=Date.now();r.recorder.start();r.preparing=false;
-  r.releaseMeter=window.saatiWatchSpeechEnd?.(stream,bookCallback?()=>submitRecording(r):undefined);
+  r.releaseMeter=window.saatiWatchSpeechEnd?.(stream,bookCallback?()=>submitRecording(r):undefined,order?{minDuration:1100,quietFor:950,minSpeech:180}:undefined);
   r.autoStop=setTimeout(()=>submitRecording(r),15000);
   voiceStatus(recordingWords().recording);render();
  }catch(error){if(recognition===r)pauseVoice(recordingWords().permission);}

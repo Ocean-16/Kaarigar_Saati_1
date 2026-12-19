@@ -138,6 +138,28 @@ class RecordedCodeHTTPTests(unittest.TestCase):
                 self.assertEqual(reply['stage'],'collect:name');self.assertEqual(reply['revision'],1)
                 self.assertEqual(reply['speech_language'],locale)
 
+    def test_order_transcription_is_tied_to_owned_order_not_chat_draft(self):
+        client = self.verified()
+        other = self.verified()
+        order = next(o for o in client.get(self.base+'/api/orders').json()['examples']
+                     if o['status']=='New')
+        context = {'order_id':order['id'], 'expected_status':'New',
+                   'expected_revision':999, 'expected_stage':'stale'}
+        with patch('recognition_service.transcribe_order_status', return_value='Order is packed') as recognizer:
+            self.assertEqual(self.recorded_message(other, **context).status_code, 404)
+            self.assertEqual(self.recorded_message(client, **dict(context, expected_status='Packed')).status_code, 409)
+            response = self.recorded_message(client, **context)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()['text'], 'Order is packed')
+            recognizer.assert_called_once_with('ordinary-sentence-fixture', 'en-IN')
+        before = client.get(self.base+'/api/orders').json()['examples']
+        self.assertEqual(next(o for o in before if o['id']==order['id'])['status'], 'New')
+        updated = client.post(self.base+'/api/orders/status', json={'id':order['id'],'status':'Packed'})
+        self.assertEqual(updated.json()['order']['status'], 'Packed')
+        with patch('recognition_service.transcribe_order_status') as recognizer:
+            self.assertEqual(self.recorded_message(client, **context).status_code, 409)
+            recognizer.assert_not_called()
+
     def test_conversation_rejects_stale_or_unsupported_recordings_before_inference(self):
         client=self.verified()
         with patch('recognition_service.transcribe_message') as recognizer:

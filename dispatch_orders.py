@@ -7,7 +7,7 @@ import secrets
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from packing_advice import package_type
+from packing_advice import craft_type, package_type
 
 STAGES = ('New','Packed','Dispatched','Delivered')
 esc = lambda value: html.escape(str(value), quote=True)
@@ -74,7 +74,10 @@ def order_view(row):
     product=json.loads(row['snapshot']); result['product']=product
     result['code']='KS-'+result['id'][:8].upper()
     result['tracking']='SIM-'+result['id'][:12].upper() if result['status'] in ('Dispatched','Delivered') else ''
-    result['packaging_type']=package_type({'product':' '.join(str(product.get(k,'')) for k in ('name','material','category')), 'fragile': product.get('category')=='Pottery'})
+    description=' '.join(str(product.get(k,'')) for k in ('name','material','category'))
+    category=product.get('category','')
+    result['packaging_type']=package_type({'product':description, 'category':category, 'fragile':category=='Pottery'})
+    result['packaging_craft']=craft_type(description,category)
     return result
 
 

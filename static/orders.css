@@ -78,3 +78,8 @@ body:has(#ordersDialog[open]){overflow:hidden}
 .studio-heading #openOrders::after{display:none}
 @media(max-width:760px){.studio-heading #openOrders{font-size:14px;padding:9px 12px}}
 #ordersPackaging{min-height:42px;background:#e7ebdc;color:#40543a;border:1px solid #a7b39a;border-radius:9px;padding:9px 12px;font-size:14px}
+@media(min-width:761px){.order-packing-panel .packing-grid:has(.packing-result){grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}
+.order-voice-feedback{margin:0;padding:10px 12px;border:1px solid #cdb99e;border-radius:8px;background:#f7eddd;color:#60432f;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.order-voice-feedback[data-phase=recording]{background:#e8eddf;border-color:#a0b694;color:#375638}
+.order-voice-feedback[data-phase=processing],.order-voice-feedback[data-phase=opening]{background:#f9f0db;color:#72501f}
+.order-voice-feedback[hidden]{display:none}

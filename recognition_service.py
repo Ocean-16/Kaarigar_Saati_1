@@ -69,8 +69,8 @@ def hindi_transcript(samples):
     return primary or fallback
 
 
-def message_transcript(samples,code):
-    """Ordinary speech: no digit prompt, code parser or challenge input."""
+def message_transcript(samples,code,*,order_status=False):
+    """Recognize speech, with optional dispatch vocabulary independent of the order stage."""
     if code in ('hi','as','te') and (code!='te' or (root()/'asr'/'model-asr.fp16.ts').is_file()):
         try:
             primary=indic_transcript(samples,max_chars=4000)
@@ -79,8 +79,14 @@ def message_transcript(samples,code):
             if code!='hi':raise
     model=whisper_model('base.en' if code=='en' else 'small')
     options=dict(task='transcribe',fp16=False,temperature=0,condition_on_previous_text=False,
-                 beam_size=1 if code=='en' else 5,verbose=None)
-    if code=='hi':
+                 beam_size=1 if code=='en' and not order_status else 5,verbose=None)
+    if order_status:
+        options['initial_prompt']={
+            'en':'Order status: packed, dispatched, shipped, delivered.',
+            'hi':'ऑर्डर की स्थिति: पैक हो गया, भेज दिया, पहुँच गया।',
+            'te':'ఆర్డర్ స్థితి: ప్యాక్ అయింది, పంపించాను, చేరింది.',
+        }.get(code,'')
+    elif code=='hi':
         options['initial_prompt']='नमस्ते, मैं साथी हूँ। आप किस भाषा में बात करना चाहते हैं? हिंदी, तेलुगु, असमिया या अंग्रेज़ी?'
     result=model.transcribe(samples,language=code,**options)
     text=result.get('text','').strip()[:4000]
@@ -114,16 +120,17 @@ def transcribe(encoded,language,*,purpose='code'):
     from voice_research.audio import resample_audio
     from voice_research.authenticity.models import SileroVAD
     if language not in ('en-IN','hi-IN','as-IN','te-IN'): raise ValueError('Choose a supported language.')
-    if purpose not in ('code','message'):raise ValueError('Invalid speech task.')
+    if purpose not in ('code','message','order_status'):raise ValueError('Invalid speech task.')
     if not LOCK.acquire(blocking=False): raise RuntimeError('Speech recognition is busy. Please try again.')
     try:
-        samples,rate=decode(encoded,min_seconds=.25) if purpose=='message' else decode(encoded)
+        samples,rate=decode(encoded,min_seconds=.25) if purpose in ('message','order_status') else decode(encoded)
         if float(np.sqrt(np.mean(samples.astype('float64')**2)))<0.0001:return ''
         samples=resample_audio(samples,rate,16000)
         if (SileroVAD().analyze(samples,16000).speech_duration_seconds or 0)<0.25:return ''
         torch.set_num_threads(1 if os.getenv('VERCEL')=='1' else 4)
         code=language.split('-')[0]
         if purpose=='message':return message_transcript(samples,code)
+        if purpose=='order_status':return message_transcript(samples,code,order_status=True)
         if code=='as' or (code=='te' and (root()/'asr'/'model-asr.fp16.ts').is_file()):
             return indic_transcript(samples)
         if code=='hi':
@@ -145,6 +152,10 @@ def transcribe(encoded,language,*,purpose='code'):
 
 def transcribe_message(encoded,language):
     return transcribe(encoded,language,purpose='message')
+
+
+def transcribe_order_status(encoded,language):
+    return transcribe(encoded,language,purpose='order_status')
 
 
 def language_name(text):

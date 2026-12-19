@@ -152,5 +152,31 @@ async function setup(locale='en-IN',options={}){
  console.log('PASS: natural repeat/slow/stop/back in four languages, exact replay, actual recorded-command path and zero chat calls');
  console.log('PASS: Back and browser history in four languages preserve draft and unsent text, stop recording, cancel late uploads, and route listing pages correctly');
  console.log('PASS: real recorder events without browser SpeechRecognition in four languages; one upload/send, auto reply/resume, pause/late-result cancellation, permission/short/error recovery and 15-second stop');
+ // An order uses the same recorder in chat mode with a private order context, never /api/chat.
+ const orderVoice=await setup('hi-IN',{transcript:'ऑर्डर पैक हो गया'});
+ await vm.runInContext("voiceOn=true;listen(text=>{window.orderTranscript=text},{id:'a'.repeat(32),status:'New'});",orderVoice.context);
+ orderVoice.advance(2300);
+ await vm.runInContext('submitRecording(recognition)',orderVoice.context);
+ assert.equal(orderVoice.window.orderTranscript,'ऑर्डर पैक हो गया');
+ assert.equal(orderVoice.requests.length,1);
+ assert.equal(orderVoice.requests[0].path,'/api/transcribe');
+ assert.equal(orderVoice.requests[0].body.order_id,'a'.repeat(32));
+ assert.equal(orderVoice.requests[0].body.expected_status,'New');
+ assert.equal(orderVoice.requests[0].body.expected_revision,undefined);
+ // Browser-based one-shot recognition must cleanly end without a transcript instead of hanging.
+ const browser=await setup();
+ let speech;
+ browser.window.SpeechRecognition=class {
+  constructor(){speech=this;}
+  start(){}
+  abort(){}
+ };
+ browser.get('browserSpeech').checked=true;
+ await vm.runInContext("voiceOn=true;listen(text=>{window.orderTranscript=text},{id:'a'.repeat(32),status:'New'});",browser.context);
+ speech.onend();
+ assert.equal(vm.runInContext('recognition',browser.context),null);
+ assert.equal(vm.runInContext('voiceOn',browser.context),false);
+ assert.equal(browser.window.orderTranscript,undefined);
+ console.log('PASS: order recordings carry their own order context and browser no-speech resets correctly');
  console.log('PASS: camera capture, permission denial, retake and listing navigation');
 })().catch(error=>{console.error(error);process.exitCode=1;});
