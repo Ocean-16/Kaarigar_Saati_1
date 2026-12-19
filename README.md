@@ -89,6 +89,12 @@ the same virtual environment for local speech/speaker research. Set
 verified speaker/VAD models and manifest. Models, PIN secrets, voice encryption
 keys and account data are ignored by Git. No paid authentication or SMS API is used.
 
+On macOS, run `.venv/bin/python setup_voice.py --kannada` after installing the
+speech dependencies to enable Kannada voice conversation. The conversation
+microphone uses a local Kannada transcription model and reads Kannada replies
+using the macOS Soumya voice when installed. The guided selling flow works
+with Lyzr disconnected.
+
 ```sh
 .venv/bin/python -m unittest discover -s tests -v
 node tests/test_account_ui.js

@@ -10,6 +10,7 @@ class LocalSpeech(unittest.TestCase):
         self.assertEqual(pronunciation('Kaarigar Saathi ₹750', 'hi-IN'),
                          'कारीगर साथी 750 रुपये')
         self.assertEqual(pronunciation('PIN: INR 800', 'te-IN'), 'పిన్: 800 రూపాయలు')
+        self.assertEqual(pronunciation('₹800', 'kn-IN'), '800 ರೂಪಾಯಿ')
         self.assertEqual(pronunciation('one, zero, two, four', 'en-IN'), 'one, zero, two, four')
         self.assertNotIn('[', pronunciation('[[rate 25]]', 'hi-IN'))
 
@@ -21,4 +22,6 @@ class LocalSpeech(unittest.TestCase):
             voice.assert_not_called()
             self.assertEqual(synthesize('Test local voice', 'hi-IN', mac=True), b'fixture')
             voice.assert_called_once_with('Test local voice', 'hi-IN')
+            self.assertEqual(synthesize('ನಮಸ್ಕಾರ', 'kn-IN', mac=True), b'fixture')
+            self.assertEqual(voice.call_args.args, ('ನಮಸ್ಕಾರ', 'kn-IN'))
         synthesize.cache_clear()

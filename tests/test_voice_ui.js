@@ -1,7 +1,7 @@
 // Run actual frontend handlers with MediaRecorder events; no browser recognition API.
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
-const phrases={'en-IN':'I want to sell a bamboo basket','hi-IN':'मुझे अपना सामान बेचना है','as-IN':'মই সামগ্ৰী বিক্ৰী কৰিব বিচাৰোঁ','te-IN':'నేను ఒక వస్తువు అమ్మాలి'};
+const phrases={'en-IN':'I want to sell a bamboo basket','hi-IN':'मुझे अपना सामान बेचना है','as-IN':'মই সামগ্ৰী বিক্ৰী কৰিব বিচাৰোঁ','te-IN':'నేను ఒక వస్తువు అమ్మాలి','kn-IN':'ನಾನು ಒಂದು ಉತ್ಪನ್ನವನ್ನು ಮಾರಾಟ ಮಾಡಲು ಬಯಸುತ್ತೇನೆ'};
 class Element{
  constructor(id=''){this.id=id;this.value='';this.hidden=false;this.children=[];this.textContent='';this.attrs={};this.dataset={};}
  append(...nodes){this.children.push(...nodes);if(nodes[0]?.value&&!this.value)this.value=nodes[0].value;}
@@ -150,7 +150,7 @@ async function setup(locale='en-IN',options={}){
  assert.equal(ui.utterances.at(-1).rate,.72);assert.equal(ui.utterances.at(-1).text,'पिछला जवाब');
  ui.get('voicePause').onclick();
  console.log('PASS: natural repeat/slow/stop/back in four languages, exact replay, actual recorded-command path and zero chat calls');
- console.log('PASS: Back and browser history in four languages preserve draft and unsent text, stop recording, cancel late uploads, and route listing pages correctly');
- console.log('PASS: real recorder events without browser SpeechRecognition in four languages; one upload/send, auto reply/resume, pause/late-result cancellation, permission/short/error recovery and 15-second stop');
+ console.log('PASS: Back and browser history preserve draft and unsent text, stop recording, cancel late uploads, and route listing pages correctly');
+ console.log('PASS: real recorder events without browser SpeechRecognition, including Kannada; one upload/send, auto reply/resume, pause/late-result cancellation, permission/short/error recovery and 15-second stop');
  console.log('PASS: camera capture, permission denial, retake and listing navigation');
 })().catch(error=>{console.error(error);process.exitCode=1;});

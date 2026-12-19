@@ -59,6 +59,12 @@ def install(name, url, digest):
 
 
 if __name__ == '__main__':
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--kannada', action='store_true', help='also install the local Kannada conversation model')
+    options = parser.parse_args()
+
     manifest = ROOT/'authenticity'/'manifest.json'
     data = json.loads(manifest.read_text()) if manifest.exists() else {}
     for name, (url, digest) in FILES.items():
@@ -66,4 +72,13 @@ if __name__ == '__main__':
         if name.startswith('authenticity/'):
             data[name.split('/', 1)[1]] = {'sha256': digest}
     manifest.write_text(json.dumps(data, indent=2))
+    if options.kannada:
+        from huggingface_hub import snapshot_download
+
+        snapshot_download(
+            'vasista22/whisper-kannada-tiny',
+            revision='878cdb8ca1343aa07510e58e07797fd5afbaa6c0',
+            allow_patterns=['*.json', 'merges.txt', 'pytorch_model.bin', 'README.md'],
+            local_dir=ROOT/'whisper-kn',
+        )
     print('Local speech and speaker models verified.')

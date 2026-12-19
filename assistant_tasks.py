@@ -10,9 +10,9 @@ COPY = json.loads((Path(__file__).parent/'static'/'task-copy.json').read_text())
 def words(s):
     return COPY.get(s.get('language'), COPY['en-IN'])
 
-def task_reply(s, text, evidence=None):
+def task_reply(s, text, evidence=None, *, language=None):
     s['_event']='assistant_task'
-    s['_task_language']=s.get('language') if s.get('language') in COPY else 'en-IN'
+    s['_task_language']=language or (s.get('language') if s.get('language') in COPY else 'en-IN')
     if evidence: s['_task_evidence']=evidence
     return text
 
@@ -99,7 +99,7 @@ def material_flow(s, text, begin=False):
     return task_reply(s,reply,evidence)
 
 
-def route(s,text,listings,sales):
+def route(s,text,listings,sales,*,continue_pending=True):
     t=text.strip().casefold().rstrip('.!?।')
     if s.get('active_task')!='packaging':
         s.pop('packaging_request',None)
@@ -155,9 +155,9 @@ def route(s,text,listings,sales):
     if MATERIALS.search(t) and not describing_sale and not explanation and (not s.get('packaging_request') or re.search(r'raw.?material|कच्चे माल|কেঁচামাল|ముడి పదార్థ',t)):
         s.pop('packaging_request',None)
         return material_flow(s,text,begin=True)
-    if s.get('packaging_request'):
+    if continue_pending and s.get('packaging_request'):
         return packing_advice.flow(s,text)
-    if s.get('material_request'):
+    if continue_pending and s.get('material_request'):
         from conversation import is_question,quick_question
         if is_question(text) or quick_question(text):
             s.pop('material_request',None)

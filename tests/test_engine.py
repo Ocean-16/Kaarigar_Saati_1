@@ -1,5 +1,5 @@
 import unittest, os
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from engine import initial,handle,photo
 class Fake:
     ready=False; upload_url=''
@@ -65,6 +65,109 @@ class TestFlow(unittest.TestCase):
         self.fill();self.msg('250');self.msg('yes');self.msg('no');self.msg('price');self.msg('300');self.assertEqual(self.s['stage'],'price_confirm');self.assertFalse(self.ls)
     def test_reject_and_cancel(self):
         self.fill();self.msg('250');self.msg('no');self.assertEqual(self.s['stage'],'price');self.msg('cancel');self.assertFalse(self.ls);self.assertEqual(self.s['stage'],'chat')
+
+    def test_telugu_cancel_from_material_prompt(self):
+        self.s['language']='te-IN'
+        self.msg('నేను ఒక వస్తువును అమ్మాలనుకుంటున్నాను')
+        self.msg('బుట్ట')
+        self.assertEqual(self.s['stage'], 'collect:material')
+        self.assertIn('క్యాన్సల్', self.msg('నేను ఒక వస్తువును అమ్మాలనుకుంటున్నాను'))
+
+        reply=self.msg('క్యాన్సల్')
+        self.assertIn('రద్దు చేశాను', reply)
+        self.assertEqual(self.s['_task_language'], 'te-IN')
+        self.assertEqual(self.s['stage'], 'chat')
+        self.assertEqual(self.s['product'], {})
+        self.assertFalse(self.ls)
+
+    def test_kannada_sell_request_is_not_taken_as_product_name(self):
+        self.s['language']='kn-IN'
+        self.assertEqual(self.msg('sell a product'), 'ನಿಮ್ಮ ಉತ್ಪನ್ನದ ಹೆಸರೇನು?')
+        self.assertEqual(self.msg('ನಾನು ಒಂದು ಉತ್ಪನ್ನವನ್ನು ಮಾರಾಟ ಮಾಡಲು ಬಯಸುತ್ತೇನೆ'), 'ನಿಮ್ಮ ಉತ್ಪನ್ನದ ಹೆಸರೇನು?')
+        self.assertEqual(self.s['product'], {})
+        self.assertEqual(self.msg('ಬುಟ್ಟಿ'), 'ಯಾವ ಕಚ್ಚಾ ವಸ್ತುಗಳನ್ನು ಬಳಸಿದ್ದೀರಿ?')
+        self.assertEqual(self.s['product'], {'name': 'ಬುಟ್ಟಿ'})
+
+    def test_localized_cancel_offline(self):
+        for language, phrase, confirmation in [
+            ('hi-IN', 'कैंसल', 'रद्द कर दिया'),
+            ('hi-IN', 'रद्द', 'रद्द कर दिया'),
+            ('as-IN', 'কেনচেল', 'বাতিল কৰিলোঁ'),
+            ('as-IN', 'বাতিল', 'বাতিল কৰিলোঁ'),
+            ('kn-IN', 'ರದ್ದು', 'ರದ್ದು ಮಾಡಿದ್ದೇನೆ'),
+            ('kn-IN', 'ರದ್ದು ಮಾಡಿ', 'ರದ್ದು ಮಾಡಿದ್ದೇನೆ'),
+            ('kn-IN', 'ಕ್ಯಾನ್ಸಲ್', 'ರದ್ದು ಮಾಡಿದ್ದೇನೆ'),
+            ('kn-IN', 'ಕ್ಯಾನ್ಸೆಲ್', 'ರದ್ದು ಮಾಡಿದ್ದೇನೆ'),
+        ]:
+            with self.subTest(language=language, phrase=phrase):
+                self.s.update(language=language, stage='collect:material', product={'name': 'Basket'})
+                self.assertIn(confirmation, self.msg(phrase))
+                self.assertEqual(self.s['_task_language'], language)
+                self.assertEqual(self.s['stage'], 'chat')
+                self.assertEqual(self.s['product'], {})
+                self.assertFalse(self.ls)
+
+    def test_declining_to_sell_cancels_the_draft(self):
+        for phrase, stage, ai_ready in [
+            ("I don't want to sell it", 'photo', False),
+            ("I don't want to sell product", 'photo', True),
+            ("I don't wanna sell the product", 'photo', True),
+            ("I want to cancel a draft", 'collect:material', True),
+            ("Could you discard my draft?", 'final_confirm', True),
+            ("No, I don’t want to sell this item anymore.", 'final_confirm', True),
+        ]:
+            with self.subTest(phrase=phrase):
+                self.s.update(stage=stage, product={'name': 'Basket'})
+                self.ai=Mock(ready=ai_ready)
+                self.assertIn('cancelled this draft', self.msg(phrase))
+                self.assertEqual(self.s['stage'], 'chat')
+                self.assertEqual(self.s['product'], {})
+                self.assertEqual(self.s.pop('_event'), 'operation')
+                self.assertFalse(self.ls)
+                self.ai.structured.assert_not_called()
+
+    def test_declining_to_sell_from_chat_does_not_start_a_draft(self):
+        self.msg("I don't wanna sell the product")
+        self.assertEqual(self.s['stage'], 'chat')
+        self.assertEqual(self.s['product'], {})
+
+    def test_declining_a_price_does_not_discard_the_draft(self):
+        self.s.update(stage='price_confirm', product={'name': 'Basket', 'price': 250})
+        self.msg('no')
+        self.assertEqual(self.s['stage'], 'price')
+        self.assertEqual(self.s['product'], {'name': 'Basket'})
+
+    def test_recognized_cancel_executes_in_one_turn_across_languages_and_stages(self):
+        for language, phrase, stage, mode in [
+            ('en-IN', "I've changed my mind about this listing.", 'photo', None),
+            ('hi-IN', 'मुझे अपना ड्राफ्ट रद्द करना है।', 'collect:name', None),
+            ('as-IN', 'মোৰ খচৰাটো বাতিল কৰিব বিচাৰোঁ।', 'collect:material', None),
+            ('te-IN', 'ఈ డ్రాఫ్ట్‌ను రద్దు చేయాలనుకుంటున్నాను.', 'price_confirm', None),
+            ('kn-IN', 'ದಯವಿಟ್ಟು ನನ್ನ ಕರಡನ್ನು ರದ್ದು ಮಾಡಬಹುದೇ?', 'final_confirm', 'questions'),
+            ('ta-IN', 'இந்த வரைவினை நீக்க விரும்புகிறேன்.', 'collect:story', None),
+        ]:
+            with self.subTest(language=language, phrase=phrase):
+                self.s=initial()
+                self.s.update(stage=stage, language=language, conversation_mode=mode,
+                              product={'name': 'Basket'}, approval_voice=True, approval_language=language)
+                self.ai=Mock(ready=True)
+                self.ai.structured.return_value={'intent':'cancel','language':language,'reply':'Draft discarded.'}
+                self.assertTrue(self.msg(phrase))
+                self.assertEqual(self.s['stage'], 'chat')
+                self.assertEqual(self.s['product'], {})
+                self.assertFalse(self.s['approval_voice'])
+                self.assertNotIn('conversation_mode', self.s)
+                self.assertFalse(self.ls)
+                self.ai.structured.assert_called_once()
+
+    def test_informational_cancel_question_keeps_draft(self):
+        self.s.update(stage='photo',product={'name':'Basket'})
+        self.ai=Mock(ready=True)
+        self.ai.structured.return_value={'intent':'chat','reply':'Cancelling discards the active draft.'}
+        self.assertEqual(self.msg('How do I cancel a draft?'),'Cancelling discards the active draft.')
+        self.assertEqual(self.s['stage'],'photo')
+        self.assertEqual(self.s['product'],{'name':'Basket'})
+
     def test_failure_keeps_draft(self):
         self.fill();self.msg('250');self.msg('yes');
         with patch.dict(os.environ,{'MARKETPLACE_MODE':'live'}): self.msg('yes')

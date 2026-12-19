@@ -60,3 +60,20 @@ class MessageRecognitionTests(unittest.TestCase):
         with patch('recognition_service.transcribe',return_value='A normal sentence') as recognizer:
             self.assertEqual(transcribe_message('recording','hi-IN'),'A normal sentence')
             recognizer.assert_called_once_with('recording','hi-IN',purpose='message')
+
+    def test_kannada_is_for_messages_and_uses_the_kannada_model(self):
+        from recognition_service import CODE_LANGUAGES, MESSAGE_LANGUAGES, message_transcript
+        from unittest.mock import Mock
+
+        self.assertIn('kn-IN', MESSAGE_LANGUAGES)
+        self.assertNotIn('kn-IN', CODE_LANGUAGES)
+        processor,model=Mock(return_value={'input_features':'features'}),Mock()
+        model.config.decoder_start_token_id=50258
+        processor.get_decoder_prompt_ids.return_value=[(1,50276),(2,50359)]
+        text='ನಾನು ಒಂದು ಉತ್ಪನ್ನವನ್ನು ಮಾರಾಟ ಮಾಡಲು ಬಯಸುತ್ತೇನೆ.'
+        processor.batch_decode.return_value=[text]
+        with patch('recognition_service.kannada_model',return_value=(processor,model)), patch('recognition_service.whisper_model') as fallback:
+            self.assertEqual(message_transcript('samples','kn'),text)
+        fallback.assert_not_called()
+        processor.get_decoder_prompt_ids.assert_called_once_with(language='kn',task='transcribe')
+        self.assertEqual(model.generate.call_args.kwargs['decoder_input_ids'].tolist(), [[50258,50276,50359]])

@@ -12,6 +12,8 @@ def generic_sell(text):
       r'(?:(?:mujhe|mujhey|main|mai|hame)\s+)?(?:(?:apna|naya|naye|ek|kuch)\s+)*(?:samaan|saman|saaman|samman|product)\s+(?:bechna|bechni|bechane)\s*(?:hai|hain|chahta hu|chahti hu)?',
       r'নতুন সামগ্ৰী বিক্ৰী কৰিব বিচাৰোঁ',r'కొత్త వస్తువు అమ్మాలి',
       r'(?:నేను\s*)?(?:ఒక\s*)?వస్తువు(?:ను)?\s*అమ్మా(?:లి|లని అనుకుంటున్నాను|లనుకుంటున్నాను|లనుకుంటున్నా)',
+      r'(?:ನಾನು\s+)?(?:(?:ಒಂದು|ಹೊಸ|ನನ್ನ)\s+)*(?:ಉತ್ಪನ್ನ|ವಸ್ತು)(?:ವನ್ನು)?\s+(?:(?:ಮಾರಾಟ\s+ಮಾಡಲು|ಮಾರಲು)\s+(?:ಬಯಸುತ್ತೇನೆ|ಇಚ್ಛಿಸುತ್ತೇನೆ)|ಮಾರಬೇಕು)',
+      r'ಹೊಸ ಉತ್ಪನ್ನವನ್ನು ಮಾರಿ',
       r'(?:nenaka|nenu\s*(?:oka|oka\s+new)|nenoka)\s+vast(?:u|hu)(?:vu)?\s+am{1,2}a(?:l|li|lani)\s*(?:ana|anu)kunt(?:anna|unna|unnanu)')
     return any(re.fullmatch(pattern,value) for pattern in patterns)
 

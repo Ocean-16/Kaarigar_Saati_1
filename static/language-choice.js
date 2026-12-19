@@ -6,7 +6,7 @@
   const copy = {
     'en-IN': {
       question:'Which language would you like to use?',
-      hint:'Say English, Hindi, Assamese, or Telugu.',
+      hint:'Say English, Hindi, Assamese, Telugu, or Kannada.',
       prompt:'Say your language after the prompt, or tap below.',
       ask:'Allow microphone access to speak.',
       listen:'Listening… Say one language name.',
@@ -51,20 +51,34 @@
       tap:'మాట్లాడటానికి మైక్ నొక్కండి లేదా కింద ఎంచుకోండి.',
       privacy:'ఆరు సెకన్ల వరకు ఆడియోను ఇక్కడే పరిశీలించి తొలగిస్తాము.',
       skip:'దాటవేయి', stop:'మాట్లాడటం ముగించండి', speak:'మీ భాష చెప్పండి'
+    },
+    'kn-IN': {
+      question:'ನೀವು ಯಾವ ಭಾಷೆಯಲ್ಲಿ ಮಾತನಾಡಲು ಬಯಸುತ್ತೀರಿ?',
+      hint:'ನಿಮ್ಮ ಭಾಷೆಯ ಹೆಸರನ್ನು ಹೇಳಿ.',
+      prompt:'ಭಾಷೆಯ ಹೆಸರನ್ನು ಹೇಳಿ ಅಥವಾ ಕೆಳಗೆ ಆಯ್ಕೆ ಮಾಡಿ.',
+      ask:'ಮಾತನಾಡಲು ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನೀಡಿ.',
+      listen:'ಕೇಳುತ್ತಿದ್ದೇನೆ… ಒಂದು ಭಾಷೆಯ ಹೆಸರನ್ನು ಹೇಳಿ.',
+      wait:'ಒಂದು ಕ್ಷಣ…', retry:'ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಲು ಮೈಕ್ರೊಫೋನ್ ಒತ್ತಿ ಅಥವಾ ಕೆಳಗೆ ಆಯ್ಕೆ ಮಾಡಿ.',
+      denied:'ಮೈಕ್ರೊಫೋನ್ ಲಭ್ಯವಿಲ್ಲ. ಕೆಳಗೆ ಭಾಷೆ ಆಯ್ಕೆ ಮಾಡಿ.',
+      tap:'ಮಾತನಾಡಲು ಮೈಕ್ರೊಫೋನ್ ಒತ್ತಿ ಅಥವಾ ಕೆಳಗೆ ಆಯ್ಕೆ ಮಾಡಿ.',
+      privacy:'ಆರು ಸೆಕೆಂಡುಗಳವರೆಗಿನ ಧ್ವನಿಯನ್ನು ಇಲ್ಲಿಯೇ ಸಂಸ್ಕರಿಸಿ ಅಳಿಸಲಾಗುತ್ತದೆ.',
+      skip:'ಬಿಟ್ಟುಬಿಡಿ', stop:'ಮಾತು ಮುಗಿಸಿ', speak:'ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಹೇಳಿ'
     }
   };
   const allLanguages={'en-IN':'English','as-IN':'অসমীয়া','bn-IN':'বাংলা','brx-IN':'बड़ो','doi-IN':'डोगरी','gu-IN':'ગુજરાતી','hi-IN':'हिन्दी','kn-IN':'ಕನ್ನಡ','ks-IN':'کٲشُر','kok-IN':'कोंकणी','mai-IN':'मैथिली','ml-IN':'മലയാളം','mni-IN':'Manipuri','mr-IN':'मराठी','ne-IN':'नेपाली','or-IN':'ଓଡ଼ିଆ','pa-IN':'ਪੰਜਾਬੀ','sa-IN':'संस्कृतम्','sat-IN':'Santali','sd-IN':'سنڌي','ta-IN':'தமிழ்','te-IN':'తెలుగు','ur-IN':'اردو'};
   const availability={
-   'en-IN':'Choose any language. Live voice is ready in English, Hindi, Assamese and Telugu.',
-   'hi-IN':'अपनी भाषा चुनें। आवाज़ अभी हिन्दी, अंग्रेज़ी, असमिया और तेलुगु में उपलब्ध है।',
-   'as-IN':'নিজৰ ভাষা বাছক। মাত ইংৰাজী, হিন্দী, অসমীয়া আৰু তেলুগুত সাজু আছে।',
-   'te-IN':'మీ భాషను ఎంచుకోండి. ఇంగ్లీష్, హిందీ, అస్సామీ, తెలుగు వాయిస్ సిద్ధంగా ఉన్నాయి.'
+   'en-IN':'Live voice is available in English, Hindi, Assamese, Telugu, and Kannada.',
+   'hi-IN':'आवाज़ अंग्रेज़ी, हिन्दी, असमिया, तेलुगु और कन्नड़ में उपलब्ध है।',
+   'as-IN':'মাত ইংৰাজী, হিন্দী, অসমীয়া, তেলুগু আৰু কানাড়াত উপলব্ধ।',
+   'te-IN':'ఇంగ్లీష్, హిందీ, అస్సామీ, తెలుగు, కన్నడ భాషల్లో వాయిస్ అందుబాటులో ఉంది.',
+   'kn-IN':'ಇಂಗ್ಲಿಷ್, ಹಿಂದಿ, ಅಸ್ಸಾಮಿ, ತೆಲುಗು ಮತ್ತು ಕನ್ನಡದಲ್ಲಿ ಧ್ವನಿ ಸಂಭಾಷಣೆ ಲಭ್ಯವಿದೆ.'
   };
   const unavailable={
-   'en-IN':'Voice for this language is being prepared. Choose one of the four voice-ready languages to continue.',
-   'hi-IN':'इस भाषा की आवाज़ अभी तैयार हो रही है। जारी रखने के लिए चार उपलब्ध भाषाओं में से चुनें।',
-   'as-IN':'এই ভাষাৰ মাত সাজু কৰা হৈছে। আগবাঢ়িবলৈ চাৰি উপলব্ধ ভাষাৰ পৰা বাছক।',
-   'te-IN':'ఈ భాష వాయిస్ సిద్ధమవుతోంది. కొనసాగడానికి అందుబాటులో ఉన్న నాలుగు భాషల్లో ఒకటి ఎంచుకోండి.'
+   'en-IN':'Choose a language with live voice to continue.',
+   'hi-IN':'जारी रखने के लिए आवाज़ वाली भाषा चुनें।',
+   'as-IN':'আগবাঢ়িবলৈ মাত উপলব্ধ থকা ভাষা বাছক।',
+   'te-IN':'కొనసాగించడానికి వాయిస్ అందుబాటులో ఉన్న భాషను ఎంచుకోండి.',
+   'kn-IN':'ಮುಂದುವರಿಯಲು ಧ್ವನಿ ಲಭ್ಯವಿರುವ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆ ಮಾಡಿ.'
   };
   const more=$('moreLanguages');
   for(const [code,label] of Object.entries(allLanguages)){
@@ -195,6 +209,7 @@
     }
   }
   async function prompt(locale){
+    if(locale==='kn-IN'){status('tap');return;}
     const token=version;
     try{
       audio=new Audio('/assets/ask-all-'+locale.slice(0,2)+'.wav');

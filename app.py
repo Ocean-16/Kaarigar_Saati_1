@@ -288,6 +288,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def transcribed_message(self):
         """Transcribe only. Existing /api/chat remains responsible for all actions."""
+        from recognition_service import MESSAGE_LANGUAGES, transcribe_message
         locale=None
         try:
             length=int(self.headers.get('Content-Length','0'))
@@ -295,8 +296,8 @@ class Handler(BaseHTTPRequestHandler):
             body=json.loads(self.rfile.read(length))
             if not isinstance(body,dict):raise ValueError('Invalid recording request.')
             locale=body.get('language')
-            if locale not in ('en-IN','hi-IN','as-IN','te-IN'):
-                raise ValueError('Recorded speech supports English, Hindi, Assamese and Telugu. Choose one of these languages.')
+            if locale not in MESSAGE_LANGUAGES:
+                return self.send(422,{'error':'Recorded speech supports English, Hindi, Assamese, Telugu and Kannada.'})
             expected=body.get('expected_revision');stage=body.get('expected_stage')
             def current(db):
                 if not self.has_access(db):return 403,'Please sign in and choose how to continue before recording.'
@@ -307,7 +308,6 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK,connect() as db:
                 error=current(db)
                 if error:return self.send(error[0],{'error':error[1]})
-            from recognition_service import transcribe_message
             text=transcribe_message(body.get('recording'),locale)
             if not isinstance(text,str) or not text.strip():
                 return self.send(422,{'error':'I could not hear a clear message. Tap the microphone and record again.','reason':'no_speech'})
@@ -320,7 +320,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             logging.warning('Conversation transcription unavailable')
             if locale=='as-IN':
-                return self.send(503,{'error':'Assamese voice recognition is unavailable. Please type in Assamese or switch to English, Hindi or Telugu.'})
+                return self.send(503,{'error':'Assamese voice recognition is unavailable. Please type in Assamese or choose another voice language.'})
             return self.send(503,{'error':'I received the recording, but speech recognition is unavailable. Please type your message for now.'})
 
     def code_result(self,db,challenge,transcript,request_id):

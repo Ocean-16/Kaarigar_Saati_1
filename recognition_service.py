@@ -6,6 +6,8 @@ from functools import lru_cache
 from pathlib import Path
 
 LOCK=threading.Lock()
+CODE_LANGUAGES=('en-IN','hi-IN','as-IN','te-IN')
+MESSAGE_LANGUAGES=(*CODE_LANGUAGES,'kn-IN')
 
 
 def root():
@@ -69,8 +71,31 @@ def hindi_transcript(samples):
     return primary or fallback
 
 
+@lru_cache(maxsize=1)
+def kannada_model():
+    from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+
+    folder=root()/'whisper-kn'
+    if not (folder/'pytorch_model.bin').is_file():
+        raise RuntimeError('Local Kannada recognition model is missing.')
+    processor=AutoProcessor.from_pretrained(str(folder),local_files_only=True,trust_remote_code=False)
+    model=AutoModelForSpeechSeq2Seq.from_pretrained(
+        str(folder),local_files_only=True,trust_remote_code=False,weights_only=True).eval()
+    return processor,model
+
+
 def message_transcript(samples,code):
     """Ordinary speech: no digit prompt, code parser or challenge input."""
+    if code=='kn':
+        import torch
+
+        processor,model=kannada_model()
+        inputs=processor(samples,sampling_rate=16000,return_tensors='pt',return_attention_mask=True)
+        prompt=processor.get_decoder_prompt_ids(language='kn',task='transcribe')
+        decoder_input_ids=torch.tensor([[model.config.decoder_start_token_id,*(token for _,token in prompt)]])
+        with torch.inference_mode():
+            tokens=model.generate(**inputs,decoder_input_ids=decoder_input_ids,max_new_tokens=200)
+        return processor.batch_decode(tokens,skip_special_tokens=True)[0].strip()[:4000]
     if code in ('hi','as','te') and (code!='te' or (root()/'asr'/'model-asr.fp16.ts').is_file()):
         try:
             primary=indic_transcript(samples,max_chars=4000)
@@ -108,13 +133,14 @@ def message_transcript(samples,code):
 
 
 def transcribe(encoded,language,*,purpose='code'):
+    if purpose not in ('code','message'):raise ValueError('Invalid speech task.')
+    if language not in (MESSAGE_LANGUAGES if purpose=='message' else CODE_LANGUAGES):
+        raise ValueError('Choose a supported language.')
     import numpy as np
     import torch
     from speaker_service import decode
     from voice_research.audio import resample_audio
     from voice_research.authenticity.models import SileroVAD
-    if language not in ('en-IN','hi-IN','as-IN','te-IN'): raise ValueError('Choose a supported language.')
-    if purpose not in ('code','message'):raise ValueError('Invalid speech task.')
     if not LOCK.acquire(blocking=False): raise RuntimeError('Speech recognition is busy. Please try again.')
     try:
         samples,rate=decode(encoded,min_seconds=.25) if purpose=='message' else decode(encoded)

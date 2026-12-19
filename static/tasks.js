@@ -12,7 +12,7 @@ function renderTaskMenu(){
  }
  if(window.saatiDisplayName!==undefined){
   const locale=document.getElementById('startLanguage').value;
-  const hello={'hi-IN':'नमस्ते','as-IN':'নমস্কাৰ','te-IN':'నమస్కారం'}[locale]||'Namaste';
+  const hello={'hi-IN':'नमस्ते','as-IN':'নমস্কাৰ','te-IN':'నమస్కారం','kn-IN':'ನಮಸ್ಕಾರ'}[locale]||'Namaste';
   document.getElementById('taskTitle').textContent=hello+(window.saatiDisplayName?', '+window.saatiDisplayName:'')+'!';
  }
  const chat=document.querySelector('#chatMode strong'),voice=document.querySelector('#voiceMode strong');

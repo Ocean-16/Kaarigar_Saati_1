@@ -27,7 +27,7 @@ class Element{
   vm.runInContext(fs.readFileSync('static/app.js','utf8'),context);
   await win.saatiReady;
   assert.equal(get('taskTitle').textContent,packs[locale].title);
-  const greeting={'en-IN':'Namaste','hi-IN':'नमस्ते','as-IN':'নমস্কাৰ','te-IN':'నమస్కారం'}[locale]||'Namaste';
+  const greeting={'en-IN':'Namaste','hi-IN':'नमस्ते','as-IN':'নমস্কাৰ','te-IN':'నమస్కారం','kn-IN':'ನಮಸ್ಕಾರ'}[locale];
   win.saatiDisplayName='Mehak';
   get('startLanguage').onchange();
   assert.equal(get('taskTitle').textContent,greeting+', Mehak!');
@@ -48,5 +48,5 @@ class Element{
   for(const next of Object.keys(packs)){get('startLanguage').value=next;get('startLanguage').onchange();assert.equal(get('taskSell').textContent,packs[next].sell_label);assert.equal(get('voiceLanguage').value,next);}
 
  }
- console.log('PASS: actual menu click handlers, localization, selected-language requests and chat transition in English, Hindi, Assamese and Telugu');
+ console.log('PASS: actual menu click handlers, localization, selected-language requests and chat transition in all task languages');
 })().catch(error=>{console.error(error);process.exitCode=1});

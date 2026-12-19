@@ -32,7 +32,7 @@ def load_voice(language):
 
 @lru_cache(maxsize=64)
 def synthesize(text, language, mac=False):
-    if language not in ('en-IN', 'hi-IN', 'as-IN', 'te-IN'):
+    if language not in (*MAC_VOICES, 'as-IN'):
         raise ValueError('Guidance speech is not available in this language yet.')
     if not isinstance(text, str) or not text.strip() or len(text) > 500:
         raise ValueError('Use a short spoken sentence.')
@@ -66,6 +66,7 @@ MAC_VOICES = {
     'en-IN': ('Tara', 163, 'Kaarigar', 'Saathi', 'pin', 'rupees'),
     'hi-IN': ('Lekha', 172, 'कारीगर', 'साथी', 'पिन', 'रुपये'),
     'te-IN': ('Geeta', 162, 'కారిగర్', 'సాథీ', 'పిన్', 'రూపాయలు'),
+    'kn-IN': ('Soumya', 162, 'ಕಾರಿಗರ್', 'ಸಾಥಿ', 'ಪಿನ್', 'ರೂಪಾಯಿ'),
 }
 
 

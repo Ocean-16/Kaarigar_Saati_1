@@ -32,7 +32,8 @@ const recordWords={
  'en-IN':{ready:'Opening microphone…',recording:'Recording… tap the microphone again to send.',processing:'Recognizing your message…',short:'That recording was too short. Tap the microphone and speak clearly.',failed:'I could not hear that message. Tap the microphone and try again.',permission:'Allow microphone access, then tap the microphone again.',unsupported:'Audio recording is unavailable. Check microphone permission or try Chrome or Safari.',stop:'Stop and send recording',start:'Record a voice message'},
  'hi-IN':{ready:'माइक्रोफ़ोन खुल रहा है…',recording:'रिकॉर्डिंग चल रही है। भेजने के लिए माइक्रोफ़ोन फिर दबाएँ।',processing:'आपकी बात समझ रही हूँ…',short:'रिकॉर्डिंग बहुत छोटी थी। माइक्रोफ़ोन दबाकर साफ़ बोलें।',failed:'बात साफ़ सुनाई नहीं दी। माइक्रोफ़ोन दबाकर फिर बोलें।',permission:'माइक्रोफ़ोन की अनुमति दें, फिर उसे दबाएँ।',unsupported:'रिकॉर्डिंग उपलब्ध नहीं है। माइक्रोफ़ोन की अनुमति जाँचें या क्रोम या सफारी खोलें।',stop:'रिकॉर्डिंग रोकें और भेजें',start:'बोलकर संदेश रिकॉर्ड करें'},
  'as-IN':{ready:'মাইক্ৰ’ফোন খুলি আছে…',recording:'ৰেকৰ্ডিং চলি আছে। পঠিয়াবলৈ মাইক্ৰ’ফোন আকৌ টিপক।',processing:'আপোনাৰ কথা বুজিবলৈ চেষ্টা কৰি আছোঁ…',short:'ৰেকৰ্ডিং বহুত চুটি আছিল। মাইক্ৰ’ফোন টিপি স্পষ্টকৈ কওক।',failed:'কথা স্পষ্টকৈ শুনা নগ’ল। মাইক্ৰ’ফোন টিপি আকৌ কওক।',permission:'মাইক্ৰ’ফোনৰ অনুমতি দি আকৌ টিপক।',unsupported:'ৰেকৰ্ডিং উপলব্ধ নহয়। মাইক্ৰ’ফোনৰ অনুমতি পৰীক্ষা কৰক বা ক্ৰোম বা ছাফাৰী খোলক।',stop:'ৰেকৰ্ডিং বন্ধ কৰি পঠিয়াওক',start:'মাতেৰে বাৰ্তা ৰেকৰ্ড কৰক'},
- 'te-IN':{ready:'మైక్రోఫోన్ తెరుస్తున్నాము…',recording:'రికార్డ్ అవుతోంది. పంపడానికి మైక్రోఫోన్ మళ్లీ నొక్కండి.',processing:'మీ మాటలు గుర్తిస్తున్నాము…',short:'రికార్డింగ్ చాలా చిన్నగా ఉంది. మైక్రోఫోన్ నొక్కి స్పష్టంగా మాట్లాడండి.',failed:'మీ మాటలు స్పష్టంగా వినిపించలేదు. మైక్రోఫోన్ నొక్కి మళ్లీ చెప్పండి.',permission:'మైక్రోఫోన్ అనుమతి ఇచ్చి మళ్లీ నొక్కండి.',unsupported:'రికార్డింగ్ అందుబాటులో లేదు. అనుమతి తనిఖీ చేయండి లేదా క్రోమ్ లేదా సఫారీ తెరవండి.',stop:'రికార్డింగ్ ఆపి పంపండి',start:'వాయిస్ సందేశం రికార్డ్ చేయండి'}
+ 'te-IN':{ready:'మైక్రోఫోన్ తెరుస్తున్నాము…',recording:'రికార్డ్ అవుతోంది. పంపడానికి మైక్రోఫోన్ మళ్లీ నొక్కండి.',processing:'మీ మాటలు గుర్తిస్తున్నాము…',short:'రికార్డింగ్ చాలా చిన్నగా ఉంది. మైక్రోఫోన్ నొక్కి స్పష్టంగా మాట్లాడండి.',failed:'మీ మాటలు స్పష్టంగా వినిపించలేదు. మైక్రోఫోన్ నొక్కి మళ్లీ చెప్పండి.',permission:'మైక్రోఫోన్ అనుమతి ఇచ్చి మళ్లీ నొక్కండి.',unsupported:'రికార్డింగ్ అందుబాటులో లేదు. అనుమతి తనిఖీ చేయండి లేదా క్రోమ్ లేదా సఫారీ తెరవండి.',stop:'రికార్డింగ్ ఆపి పంపండి',start:'వాయిస్ సందేశం రికార్డ్ చేయండి'},
+ 'kn-IN':{ready:'ಮೈಕ್ರೊಫೋನ್ ತೆರೆಯುತ್ತಿದೆ…',recording:'ರೆಕಾರ್ಡಿಂಗ್ ನಡೆಯುತ್ತಿದೆ. ಕಳುಹಿಸಲು ಮೈಕ್ರೊಫೋನ್ ಮತ್ತೆ ಒತ್ತಿ.',processing:'ನಿಮ್ಮ ಮಾತನ್ನು ಗುರುತಿಸುತ್ತಿದ್ದೇನೆ…',short:'ರೆಕಾರ್ಡಿಂಗ್ ತುಂಬಾ ಚಿಕ್ಕದಾಗಿದೆ. ಮೈಕ್ರೊಫೋನ್ ಒತ್ತಿ ಸ್ಪಷ್ಟವಾಗಿ ಮಾತನಾಡಿ.',failed:'ನಿಮ್ಮ ಮಾತು ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ಮೈಕ್ರೊಫೋನ್ ಒತ್ತಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',permission:'ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನೀಡಿ, ನಂತರ ಮತ್ತೆ ಒತ್ತಿ.',unsupported:'ಧ್ವನಿ ರೆಕಾರ್ಡಿಂಗ್ ಲಭ್ಯವಿಲ್ಲ. ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.',stop:'ರೆಕಾರ್ಡಿಂಗ್ ನಿಲ್ಲಿಸಿ ಕಳುಹಿಸಿ',start:'ಧ್ವನಿ ಸಂದೇಶ ರೆಕಾರ್ಡ್ ಮಾಡಿ'}
 };
 const recordingWords=()=>recordWords[selected()]||recordWords['en-IN'];
 function releaseRecording(r){
@@ -153,7 +154,7 @@ async function listen(bookCallback){
  if(Speech&&speechPreference?.checked&&!localOnly.has(selected())){window.saatiStopGuidance?.();return listenInBrowser(Speech,bookCallback);}
  if(document.body?.dataset?.hosted==='true'&&document.body?.dataset?.voiceServer!=='true')return pauseVoice(recordingWords().unsupported);
  if(!window.MediaRecorder||!window.navigator?.mediaDevices?.getUserMedia){pauseVoice(recordingWords().unsupported);return;}
- if(!recordWords[selected()]){pauseVoice('Recorded speech supports English, Hindi, Assamese and Telugu. Please choose one of these languages.');return;}
+ if(!recordWords[selected()]){pauseVoice('Recorded speech supports English, Hindi, Assamese, Telugu, and Kannada.');return;}
  window.saatiStopGuidance?.();
  const r={bookCallback,g:generation,revision:state.revision,stage:state.stage,lang:selected(),chunks:[],preparing:true,submitted:false};recognition=r;
  voiceStatus(recordingWords().ready);render();$('error').textContent='';
@@ -247,7 +248,7 @@ function speak(text,lang,listenAfter=true){
   if(!ss||!window.SpeechSynthesisUtterance){pauseVoice('Spoken replies are not available. You can read Saathi’s answer or use chat.');return}
   const voices=ss.getVoices();
   const matching=voices.filter(v=>v.lang.split(/[-_]/)[0]===actual.split('-')[0]);
-  const voice=matching.find(v=>/^(Tara|Lekha|Geeta)\b/i.test(v.name))||
+  const voice=matching.find(v=>/^(Tara|Lekha|Geeta|Soumya)\b/i.test(v.name))||
    matching.find(v=>v.lang.toLowerCase()===actual.toLowerCase())||matching[0];
   if(voices.length&&!voice){pauseVoice('No matching spoken voice is installed for '+(languages[actual]||actual)+'. You can read the reply or choose a supported language.');return}
   const u=new SpeechSynthesisUtterance(content);
@@ -258,7 +259,7 @@ function speak(text,lang,listenAfter=true){
   try{ss.speak(u)}catch(_){pauseVoice('Spoken replies are unavailable. Try chat.')}
  }
  speechWatch=setTimeout(()=>{if(g===generation&&speaking)pauseVoice('The spoken reply stopped. Read the message or replay it.')},Math.max(20000,content.length*180+10000));
- if(document.body?.dataset?.hosted==='true'||(document.body?.dataset?.macVoice==='true'&&['en-IN','hi-IN','te-IN'].includes(actual))){
+ if(document.body?.dataset?.hosted==='true'||(document.body?.dataset?.macVoice==='true'&&['en-IN','hi-IN','te-IN','kn-IN'].includes(actual))){
   macReply(content,actual,g,finish,browserReply);
  }else browserReply();
 }

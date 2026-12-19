@@ -43,7 +43,7 @@ class QuestionFlowTests(unittest.TestCase):
             self.s=initial();self.s.update(stage='collect:name',language=locale,conversation_mode='questions')
             reply=self.send('Tell me about block printing')
             self.assertNotEqual(reply,COPY[locale]['fields'][0]);self.assertEqual(self.s['product'],{});self.assertEqual(self.s['_task_language'],locale)
-        self.assertEqual(self.ai.structured.call_count,4,'one provider attempt per question, no paid retry or narration')
+        self.assertEqual(self.ai.structured.call_count,len(COPY),'one provider attempt per question, no paid retry or narration')
     def test_without_provider_question_does_not_advance_form(self):
         self.ai.ready=False;self.s['stage']='collect:name';self.send('Who invented the telephone?')
         self.assertEqual(self.s['stage'],'collect:name');self.assertEqual(self.s['product'],{})
