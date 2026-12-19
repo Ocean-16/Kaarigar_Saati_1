@@ -2,7 +2,7 @@
   "en-IN": {
     "title": "What would you like help with?",
     "intro": "Check your products, sell something new, or ask a question.",
-    "stats_label": "Previous products & sales",
+    "stats_label": "My daybook & sales",
     "sell_label": "Sell a new product",
     "other_label": "Ask another question",
     "material_label": "Raw-material prices",
@@ -35,12 +35,14 @@
     "search_no_prices": "I found supplier pages, but the snippets do not give a clear rupee price. Sources are in Details and sources. Please ask the suppliers for a quote; I cannot give a verified base price.",
     "resume_label": "Continue my product",
     "chat_label": "Chat",
-    "speak_label": "Speak"
+    "speak_label": "Speak",
+    "packaging_label": "Packaging help",
+    "packaging_supplier_link": "Find packaging suppliers"
   },
   "hi-IN": {
     "title": "आज किस काम में मदद चाहिए?",
     "intro": "पुराने सामान और बिक्री देखें, नया सामान बेचें या कोई सवाल पूछें।",
-    "stats_label": "पुराने सामान और बिक्री",
+    "stats_label": "मेरा बहीखाता और बिक्री",
     "sell_label": "नया सामान बेचें",
     "other_label": "कोई और सवाल पूछें",
     "material_label": "कच्चे माल की कीमत",
@@ -73,12 +75,14 @@
     "search_no_prices": "आपूर्तिकर्ताओं के पन्ने मिले हैं, लेकिन साफ़ रुपये की कीमत नहीं मिली। स्रोत नीचे हैं। उनसे कीमत पूछ लें। पक्की आधार कीमत नहीं बता सकती।",
     "resume_label": "सामान की तैयारी जारी रखें",
     "chat_label": "लिखकर बात करें",
-    "speak_label": "बोलकर बात करें"
+    "speak_label": "बोलकर बात करें",
+    "packaging_label": "पैकिंग की मदद",
+    "packaging_supplier_link": "पैकिंग सामग्री की दुकानें"
   },
   "as-IN": {
     "title": "কিহত সহায় লাগে?",
     "intro": "আগৰ সামগ্ৰী আৰু বিক্ৰী চাওক, নতুন সামগ্ৰী বিক্ৰী কৰক বা প্ৰশ্ন সোধক।",
-    "stats_label": "আগৰ সামগ্ৰী আৰু বিক্ৰী",
+    "stats_label": "মোৰ হিচাপ বহী আৰু বিক্ৰী",
     "sell_label": "নতুন সামগ্ৰী বিক্ৰী কৰক",
     "other_label": "অন্য প্ৰশ্ন সোধক",
     "material_label": "কেঁচামালৰ দাম",
@@ -111,12 +115,14 @@
     "search_no_prices": "যোগানকাৰীৰ পৃষ্ঠা পালোঁ কিন্তু স্পষ্ট টকাৰ দাম পোৱা নাই। উৎস তলত আছে। যোগানকাৰীৰ পৰা দাম সোধক। নিশ্চিত মূল দাম দিব নোৱাৰোঁ।",
     "resume_label": "সামগ্ৰীৰ কাম আগবঢ়াওক",
     "chat_label": "লিখি কথা পাতক",
-    "speak_label": "মুখেৰে কথা পাতক"
+    "speak_label": "মুখেৰে কথা পাতক",
+    "packaging_label": "পেকিং সহায়",
+    "packaging_supplier_link": "পেকিং সামগ্ৰীৰ দোকান বিচাৰক"
   },
   "te-IN": {
     "title": "ఏ సహాయం కావాలి?",
     "intro": "పాత వస్తువులు, అమ్మకాలు చూడండి, కొత్త వస్తువును అమ్మండి లేదా ప్రశ్న అడగండి.",
-    "stats_label": "పాత వస్తువులు, అమ్మకాలు",
+    "stats_label": "నా లెక్కల పుస్తకం, అమ్మకాలు",
     "sell_label": "కొత్త వస్తువు అమ్మండి",
     "other_label": "మరో ప్రశ్న అడగండి",
     "material_label": "ముడి పదార్థాల ధరలు",
@@ -149,6 +155,8 @@
     "search_no_prices": "సరఫరాదారుల పేజీలు దొరికాయి కానీ స్పష్టమైన రూపాయల ధర లేదు. మూలాలు కింద ఉన్నాయి. సరఫరాదారుల నుంచి ధర అడగండి. ధృవీకరించిన మూల ధర చెప్పలేను.",
     "resume_label": "వస్తువు వివరాలు కొనసాగించండి",
     "chat_label": "టైప్ చేయండి",
-    "speak_label": "మాట్లాడండి"
+    "speak_label": "మాట్లాడండి",
+    "packaging_label": "ప్యాకింగ్ సహాయం",
+    "packaging_supplier_link": "ప్యాకింగ్ వస్తువుల దుకాణాలు"
   }
 }

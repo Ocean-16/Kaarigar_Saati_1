@@ -1,0 +1,124 @@
+#openBook{display:flex;gap:8px;align-items:center;margin-left:auto;flex:none;background:#803e2b;color:#fff6e4;border-radius:10px;padding:10px 16px;min-height:44px;font-size:15px}
+#openBook svg,#bookSpeak svg{width:22px;height:22px}
+body:has(#dayBook[open]){overflow:hidden}
+#dayBook,#bookEditor{
+ --wine:#843d2c;--leaf:#466342;--rule:#af8c5c4a;
+ color:#492f24;border:1px solid #ae885e;border-radius:20px;background:var(--grain),#f6ebd8;
+ padding:clamp(12px,2vw,24px);width:min(1000px,96vw);max-width:none;max-height:96dvh;overflow:auto;
+ box-shadow:0 18px 65px #31181055;font:15px/1.4 'DM Sans',sans-serif;overscroll-behavior:contain
+}
+#dayBook::backdrop,#bookEditor::backdrop{background:#311c1599;backdrop-filter:blur(5px)}
+#dayBook [hidden]{display:none!important}
+#dayBook :is(h2,h3,h4,p,dl,dd){margin:0}
+#dayBook h2,#dayBook h3{font:500 clamp(23px,2.4vw,31px)/1.25 Fraunces,Georgia,serif;letter-spacing:-.6px}
+#dayBook button,#dayBook select,#dayBook input{font:inherit;color:inherit;min-height:40px;border:1px solid #cdb99d;background:#fffbf2;border-radius:9px;padding:7px 13px;cursor:pointer;margin:0}
+#dayBook button:disabled{opacity:.46;cursor:default}
+#dayBook button:not(:disabled):hover{box-shadow:inset 0 0 0 2px #b76f42}
+#dayBook :focus-visible,#openBook:focus-visible{outline:3px solid #99621d;outline-offset:2px}
+#dayBook :is(.book-bar,.book-nav,.book-nav>div,.page-head,.target-line,.book-actions,#bookTools,#bookSpeak){display:flex;align-items:center;gap:10px}
+#dayBook .book-bar{padding:0;background:none;border:none;max-width:none;margin:0}
+.book-bar a{margin-left:auto;color:var(--wine);font-weight:600}
+#dayBook #bookClose,#dayBook .book-nav>div button{font-size:24px;padding:0;min-width:40px}
+#dayBook .book-nav{margin:14px 0;flex-wrap:wrap}
+#dayBook .book-nav select{width:auto;max-width:100%;margin-right:auto;font-weight:600;background-color:#fef8ec}
+#dayBook #bookDay{width:auto;max-width:100%;font-variant-numeric:tabular-nums}
+.binding{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));position:relative;
+ border-radius:16px;padding:10px 11px 16px;background:var(--grain),linear-gradient(95deg,#713822,#a45936 42%,#552812 50%,#a05a36 60%,#753720);
+ box-shadow:0 8px 14px #61320d30,inset 0 0 0 3px #632d1d,inset 0 0 0 5px #c88a57
+}
+.leaf{
+ min-width:0;display:flex;flex-direction:column;padding:clamp(18px,2.4vw,34px);
+ background:var(--grain),#fffaf0;border-radius:6px 14px 10px 5px;
+ box-shadow:inset -20px 0 24px -18px #63391477,0 2px #dac5a3,0 4px #faf0d6,0 6px #b59166
+}
+.binding::after{
+ content:'';position:absolute;left:50%;top:8%;width:36px;height:84%;transform:translateX(-50%);pointer-events:none;
+ background-position:center;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 55'%3E%3Cg fill='%23613a23'%3E%3Ccircle cx='5' cy='29' r='4'/%3E%3Ccircle cx='31' cy='29' r='4'/%3E%3C/g%3E%3Cpath d='M5 29Q18 19 31 29' stroke='%23734825' stroke-width='5' stroke-linecap='round' fill='none'/%3E%3Cpath d='M5 28Q18 18 31 28' stroke='%23f0c784' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E");
+ background-size:36px 55px;background-repeat:space
+}
+.summary{border-radius:14px 5px 5px 10px;box-shadow:inset 20px 0 24px -18px #63391477,0 2px #dac5a3,0 4px #faf0d6,0 6px #b59166;position:relative;isolation:isolate}
+.summary::before{content:'';position:absolute;inset:0;pointer-events:none;background:var(--rangoli) right -34px top -38px / 128px no-repeat;opacity:.11;z-index:-1}
+#dayBook .page-head,#dayBook .target-line{justify-content:space-between;flex-wrap:wrap}
+#dayBook .leaf h3{font-size:clamp(21px,2vw,26px)}
+#bookOrderCount{color:var(--wine);font-weight:600}
+#bookRows{margin:14px 0;flex:1;max-height:44vh;overflow:auto;background:repeating-linear-gradient(transparent 0 53px,var(--rule) 53px 54px)}
+#bookRows>div{display:flex;align-items:center;min-height:54px;gap:8px;background:var(--grain),#fffaf0;border-bottom:1px solid var(--rule);padding:4px 0;overflow-wrap:anywhere}
+#bookRows div>div{flex:1;min-width:0}
+#bookRows strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+#bookRows small{display:block;color:#705747;font-size:12px}
+#bookRows p{padding:15px 0;color:#705747}
+#dayBook #bookRows button{padding:0;width:32px;background:none;border:none;font-size:21px;color:#80543d}
+#bookRows .expense strong,#dayBook #bookExpense,#bookTotals.loss dd:last-child{color:var(--wine)}
+#bookRows .sale strong,#dayBook #bookSale,#bookTotals dd:last-child{color:var(--leaf)}
+#dayBook .book-actions button{flex:1;font-weight:600;min-height:44px}
+#dayBook #bookSale{background:#eff3e7;border-color:#9cac8d}
+#dayBook #bookExpense{background:#f9e6d9;border-color:#d6a081}
+#bookFormula{color:#695441;font-size:13px;margin-top:4px}
+#dayBook #bookTotals{display:grid;grid-template-columns:1fr auto;margin:5px 0;align-items:baseline;font-size:16px}
+#bookTotals>*{padding:8px 0;border-bottom:1px solid var(--rule)}
+#bookTotals dd{text-align:right;font-weight:600}
+#bookTotals :nth-last-child(-n+2){border:none;font:500 clamp(22px,2vw,28px) Fraunces,Georgia,serif}
+#dayBook #bookTarget{min-height:36px;padding:0;border:0;background:transparent;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#ae8d69}
+#bookMeter{appearance:none;width:100%;height:12px;border:0;border-radius:5px;overflow:hidden;margin:6px 0;background:#e8ddc8;accent-color:var(--leaf)}
+#bookMeter::-webkit-progress-bar{background:#e8ddc8}
+#bookMeter::-webkit-progress-value{background:repeating-linear-gradient(105deg,#53704a 0 5px,#69855c 5px 8px)}
+#dayBook #bookGap{margin:0 0 18px;color:#5c4934;font-size:14px}
+#bookChart{display:flex;gap:3px;margin-top:auto;padding-top:12px}
+#dayBook #bookChart button{flex:1;min-width:0;padding:2px 0;background:none;border:none;display:grid;gap:4px}
+#bookChart span{display:flex;align-items:flex-end;justify-content:center;height:58px;border-bottom:1px solid var(--rule)}
+#bookChart i{display:block;width:52%;max-width:28px;background:#748663;border-radius:4px 4px 0 0}
+#bookChart .loss i{background:repeating-linear-gradient(45deg,#9d4834 0 4px,#c17154 4px 7px)}
+#bookChart button:last-child{color:var(--wine);font-weight:bold;outline:1px solid #cbb493}
+#bookChart small{font-size:12px}
+#dayBook #bookTools{margin:20px 0 0;gap:16px}
+#dayBook #bookSpeak,#dayBook #entrySave{background:var(--wine);color:white;border:none;padding:12px 18px;flex:none}
+#dayBook #bookSpeak.recording{background:var(--leaf)}
+#dayBook #bookEditor:not([open]){display:none}
+#bookSpeak svg{animation:voice-breathe 2s ease-in-out infinite}
+#bookTip{font-size:14px;color:#614b39}
+#dayBook #bookStatus:not(:empty),#dayBook #entryStatus:not(:empty){margin:12px 0 0;color:var(--wine);font-weight:600}
+#dayBook #bookEditor{width:min(94vw,450px);padding:24px}
+#bookEditor label{display:block;margin:14px 0}
+#bookEditor input{display:block;width:100%;margin-top:4px!important}
+#bookEditor .book-actions{margin-top:20px;flex-wrap:wrap}
+#dayBook #entryContext{margin-top:8px}
+#bookGlance{display:none}
+@media(max-width:760px){
+ #dayBook #bookGlance{display:block;margin-top:8px;color:var(--wine);font-weight:600}
+ #openBook{margin-left:0;max-width:100%;font-size:14px;padding:9px}
+ #dayBook{width:100%;max-height:100dvh;padding:12px;border-radius:12px}
+ #dayBook .book-nav{gap:6px}
+ #dayBook .book-nav select{width:100%}
+ #dayBook .book-nav>div{gap:4px}
+ #dayBook #bookDay{padding-inline:4px;font-size:14px;max-width:145px}
+ #dayBook #bookToday{padding:6px}
+ #dayBook .book-bar h2{font-size:21px}
+ #dayBook .book-bar a{font-size:13px}
+ .binding{grid-template-columns:minmax(0,1fr);padding:7px 7px 13px;gap:12px}
+ .binding::after{display:none}
+ .leaf{padding:16px;box-shadow:0 3px #ccb891;border-radius:6px}
+ #bookRows{max-height:275px;min-height:65px}
+ #dayBook[open]{display:flex;flex-direction:column}
+ #dayBook[open]>*{flex-shrink:0}
+ #dayBook .binding{order:3}
+ #dayBook #bookStatus:not(:empty){margin:0 0 10px}
+ #dayBook .book-nav{margin-bottom:0}
+ #dayBook #bookTip{font-size:13px}
+ #dayBook .book-nav>div{min-width:0;flex:1}
+ #dayBook #bookDay{min-width:0;flex:1}
+ #dayBook .book-nav>div button{flex:none}
+ #dayBook #bookTools{flex-wrap:wrap;gap:8px;margin:10px 0}
+ #dayBook #bookSpeak{justify-content:center;width:100%}
+ #dayBook .book-actions button{padding:8px}
+}
+#dayBook #bookHear{color:var(--wine);font-weight:600;flex:none}
+#dayBook #bookHear[aria-pressed=true]{background:var(--wine);color:white}
+@media (max-width:760px){
+ #dayBook #bookHear,#dayBook #bookSpeak{flex:1 1 140px;width:auto}
+}
+.book-products{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px}
+.book-products[hidden]{display:none!important}
+.book-product{display:flex;align-items:center;gap:7px;min-width:0;padding:6px 9px;border:1px solid #d3bd9d;border-radius:8px;background:#fff8eb;color:#5e3d28;text-decoration:none;font-size:13px}
+.book-product img{width:36px;height:36px;border-radius:5px;object-fit:cover}

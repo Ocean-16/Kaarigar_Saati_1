@@ -99,7 +99,7 @@ each option. Separate Chat and Speak controls select the input mode. Entering Ch
 explains the conversation and highlights the microphone. Hear guidance repeats it;
 Stop guidance stops it.
 English, Hindi, Assamese and Telugu guidance use shared server-generated audio
-from `/api/speech`, rather than installed device voices. Changing the welcome
+from `/api/speech`. On a local Mac, English, Hindi and Telugu use Tara, Lekha and Geeta when available. Assamese uses MMS. Changing the welcome
 language restarts the guidance. Browsers may require tapping Hear guidance once
 before allowing audio. This feature does not request microphone access.
 
@@ -108,9 +108,7 @@ For this optional feature, install `requirements-speech.txt` and set
 `en`, `hi`, `as`, `te` and the SHA256 `manifest.json` produced by the previous
 voice module's `voice.download_mms` utility. Model files and credentials are not
 committed. These MMS checkpoints have a CC-BY-NC-4.0 license and are intended
-here for the noncommercial prototype. Conversation recording now uses the backend transcription endpoint. Spoken
-conversation replies still use browser synthesis; migrating those voices is a
-separate step.
+here for the noncommercial prototype. Conversation recording now uses the backend transcription endpoint. Local Mac replies use the same three installed voices as guidance, with browser synthesis as a fallback.
 
 A local student prototype: natural multilingual Lyzr conversation, product onboarding, browser speech, live camera capture, Serper shopping research, explicit price and publication confirmation, SQLite records and local demo listings. No paid plan or additional AI API is required by this code. No live Amazon writes.
 
@@ -604,7 +602,7 @@ The current interface has two alternatives: **PIN sign-in** opens the account di
 
 Voice setup is done once from a valid PIN session: **My voice profile**, explicit experimental sign-in consent, and three different voice samples. The encrypted profile expires after at most thirty days. Older research-only profiles are not silently repurposed; they need enrollment with the new `voice-signin-prototype-v1` notice. A later voice-only sign-in does not submit the PIN or obtain a device credential. The account number identifies the claimed account, not a secret.
 
-`POST /api/voice-login/start` issues a short-lived, browser-bound random code without disclosing whether a voice profile exists. `POST /api/voice-login/verify` accepts audio, never a trusted client transcript/score. The server transcribes independently, checks the exact code and compares the recorded voice to the active, consented profile. The prototype cosine threshold is `VOICE_SIGNIN_THRESHOLD=0.75`; it is explicitly uncalibrated. **This is an experimental prototype authentication option, not production biometric security: imitation, synthetic speech or modified replay may pass.** Exact recording-file reuse is blocked; this is not general acoustic replay detection.
+`POST /api/voice-login/start` issues a short-lived, browser-bound random code without disclosing whether a voice profile exists. `POST /api/voice-login/verify` accepts audio, never a trusted client transcript/score. The server transcribes independently, checks the exact code and compares the recorded voice to the active, consented profile. The prototype cosine threshold defaults to `VOICE_SIGNIN_THRESHOLD=0.60`, a user-selected permissive setting for demonstrations; it is explicitly uncalibrated and may accept other speakers. This change has not been validated by a false-acceptance/false-rejection evaluation. **This is an experimental prototype authentication option, not production biometric security: imitation, synthetic speech or modified replay may pass.** Exact recording-file reuse is blocked; this is not general acoustic replay detection.
 
 No account session is issued until both checks pass. Success rotates the session cookie and creates a short-lived `voice_experimental` grant. Voice trials are capped at three per claimed account with a separate IP cap; refreshing or starting a new challenge does not reset failures. Permission/model errors do not spend a trial. PIN recovery remains independent. Expired/revoked profiles invalidate voice access, and replacing a profile deletes older voice grants. Voice sessions cannot label themselves as PIN verified, change sign-in credentials, or replace their voice enrollment without a PIN sign-in. The public code-only path cannot renew an experimental voice session.
 
@@ -628,10 +626,18 @@ Run `python -m unittest discover -s tests`, the `tests/test_*.js` Node scripts, 
 
 ### Visual product-creation journey
 
-The selling screen shows five illustrated milestones: product details, cost and quantity, accepted photo, confirmed selling price, and approval/publication. The existing intake asks quantity and category after making cost, so those remaining facts stay in the second milestone. Checkmarks are derived from saved facts and workflow stages; a prepared preview does not count as an accepted photo, and selecting a price does not count as confirming it. Missing facts, retakes and price corrections move the journey back for review. Questions preserve the draft and show a paused state. Cancelling hides the journey, and returning to the selling screen or refreshing restores it from the server state.
+The selling screen shows five illustrated milestones: product details, cost and quantity, accepted photo, confirmed selling price, and approval/publication. The existing intake asks quantity and category after making cost, so those remaining facts stay in the second milestone. Checkmarks are derived from saved facts and workflow stages; a prepared preview does not count as an accepted photo, and selecting a price does not count as confirming it. Missing facts, retakes and price corrections move the journey back for review. Questions, previous products/sales and raw-material research hide the selling journey while preserving the draft. Returning to selling restores its saved steps. A separate persisted `active_task` value keeps the current page independent of the draft stage, including after refresh. Cancelling hides the journey, and returning to the selling screen or refreshing restores it from the server state.
 
 Only an authenticated, saved product-detail page receives the server-generated published marker that enables all five completion ticks. Ordinary chat, an empty draft or a link in a message cannot claim publication. The tracker is read-only: it cannot skip fields, confirm a price or publish. It moves back into the selling screen when the artisan leaves a listing to continue another draft.
 
 English, Hindi, Assamese and Telugu have dedicated labels, instructions and progress summaries. **Hear my progress** reads the completed-step count and the current instruction through the existing speech service, highlighting only the relevant element while its audio plays. Playback cancels when the conversation changes and respects the existing microphone controls. In an active voice conversation, milestone updates can join the normal spoken reply without another AI call. Motion respects reduced-motion and the app's animation toggle. No new provider, tracking storage or Lyzr requests are introduced.
 
 `tests/test_journey_ui.js` covers state/fact transitions, confirmation boundaries, corrections, paused drafts and published pages. `tests/test_journey_guidance_ui.js` tests four-language playback/highlight/cancellation with fixture audio events; `test_voice_ui.js` runs the actual request/reply speech handler with milestone changes. These are automated interface checks, not native-speaker reviews or a visual browser inspection.
+
+### Spoken code feedback and fresh enrollment
+
+Voice-only sign-in reads a localized sentence and digit names, waits for playback to finish before recording, and reports blocked/failed playback instead of silently returning to a listening prompt. The hear button retries the same code. An unsuccessful verification returns only normalized heard digits and whether the challenge matched; it never trusts caller transcripts, changes the speaker threshold, or grants a session without both checks.
+
+A missing, expired or research-only profile produces a setup instruction without consuming a recording trial. Set up a new profile with explicit voice-sign-in consent after PIN login. That PIN-authorized replacement consumes old challenges, invalidates older voice grants and resets the account's voice failure counter; it does not clear the separate IP limiter or change PIN checks. Real voice mismatches still use the existing three-trial limit.
+
+The opt-in `tests/smoke_voice_code_roundtrip.py` tests actual local English/Hindi recognition of synthetic digit speech in Opus/WebM and AAC/MP4. This verifies the code-reading path and codecs, not real speaker accuracy or spoof resistance. No personal recordings or profiles are used in that smoke test. Hosted voice availability is unchanged.

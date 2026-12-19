@@ -29,6 +29,19 @@ class TasksTests(unittest.TestCase):
                 self.assertEqual(s['stage'],'collect:material');self.assertEqual(s['product'],product)
                 self.send(s,'sell a new product');self.assertEqual(s['product'],product)
 
+    def test_non_selling_contexts_preserve_draft_and_cannot_approve(self):
+        for language in COPY:
+            s=initial();s.update(language=language,stage='final_confirm',product={'name':'Basket','material':'Bamboo','story':'','cost':100,'quantity':2,'category':'Basket','price':200,'photo':'a'*32+'.jpg'})
+            before=copy.deepcopy(s['product']);published=[]
+            def send(text):return handle(s,text,Offline(),'test',[],[],published.append)
+            send('check product stats');self.assertEqual(s['active_task'],'records')
+            send('yes');self.assertEqual(s['stage'],'final_confirm');self.assertFalse(published)
+            send('other questions');self.assertEqual(s['active_task'],'questions')
+            send('raw material prices');self.assertEqual(s['active_task'],'materials')
+            self.assertEqual(s['product'],before)
+            send('continue my product');self.assertEqual(s['active_task'],'product');self.assertNotIn('conversation_mode',s)
+            self.assertEqual(s['product'],before)
+
     def test_real_saved_record_arithmetic_no_fake_sales(self):
         from assistant_tasks import stats
         s=initial()
@@ -74,6 +87,27 @@ class TasksTests(unittest.TestCase):
             self.send(s,sell);self.assertEqual(s['stage'],'collect:name')
             self.send(s,stats);self.assertFalse(s['product'])
             self.send(s,material);self.assertEqual(s['material_request']['awaiting'],'material')
+
+    def test_packaging_advice_preserves_draft_and_matches_product(self):
+        cases = [
+            ('en-IN', ['clay pot','large','yes','30 rupees'], 'protective+packaging'),
+            ('hi-IN', ['साड़ी','छोटा','नहीं','50 रुपये'], 'paper+mailers'),
+            ('as-IN', ['মাটিৰ পাত্ৰ','মজলীয়া','হয়','৩০ টকা'], 'protective+packaging'),
+            ('te-IN', ['బుట్ట','పెద్దది','కాదు','50 రూపాయలు'], 'kraft+paper'),
+        ]
+        for locale, answers, supplier in cases:
+            state=initial()
+            state.update(language=locale,stage='collect:cost',product={'name':'Existing product'})
+            self.send(state,'packaging help')
+            for answer in answers:
+                response=self.send(state,answer)
+            self.assertIn(supplier,response)
+            self.assertEqual(state['stage'],'collect:cost')
+            self.assertEqual(state['product'],{'name':'Existing product'})
+            self.assertNotIn('packaging_request',state)
+            self.send(state,'packaging help')
+            self.send(state,'cancel')
+            self.assertNotIn('packaging_request',state)
 
 class MaterialMarketTests(unittest.TestCase):
     def test_quota_cache_contract_and_no_unit_aggregation(self):

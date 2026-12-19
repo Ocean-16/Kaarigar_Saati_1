@@ -22,6 +22,10 @@ class VoiceOnlyTests(unittest.TestCase):
         cls.thread=threading.Thread(target=cls.server.serve_forever,daemon=True);cls.thread.start()
     @classmethod
     def tearDownClass(cls):cls.server.shutdown();cls.server.server_close();cls.thread.join(5);cls.stack.close()
+    def setUp(self):
+        # Separate test cases share one loopback IP but are not one user's
+        # fifteen requests per minute. Keep the production limiter unchanged.
+        with self.app.connect() as db:db.execute('DELETE FROM voice_signin_starts')
     def enrolled(self,notice=voice_signin.NOTICE):
         c=requests.Session();self.addCleanup(c.close)
         signup=c.post(self.base+'/api/account/pin',json={'kind':'register','pin':'0472','confirmation':'0472'});self.assertEqual(signup.status_code,200)
@@ -48,9 +52,22 @@ class VoiceOnlyTests(unittest.TestCase):
         self.assertEqual(c.post(self.base+'/api/account/options',json={'kind':'add'}).status_code,403)
     def test_code_alone_wrong_speaker_or_wrong_code_never_grants_access(self):
         c,number,_=self.enrolled();ch=self.start(c,number)
-        self.assertFalse(self.verify(c,ch,score=.1,similarity=1,transcript=ch['code']).json()['authenticated'])
-        self.assertFalse(self.verify(c,ch,score=.99,spoken='wrong digits').json()['authenticated'])
+        wrong_voice=self.verify(c,ch,score=.1,similarity=1,transcript=ch['code']).json()
+        self.assertFalse(wrong_voice['authenticated']);self.assertEqual(wrong_voice['reason'],'voice_not_verified');self.assertTrue(wrong_voice['code_matched']);self.assertEqual(wrong_voice['heard_digits'],ch['code'])
+        wrong_code=self.verify(c,ch,score=.99,spoken='wrong digits').json()
+        self.assertFalse(wrong_code['authenticated']);self.assertEqual(wrong_code['reason'],'code_mismatch');self.assertIsNone(wrong_code['heard_digits'])
         self.assertEqual(c.get(self.base+'/api/state').status_code,401)
+    def test_requested_prototype_default_preserves_both_checks(self):
+        # Contract/boundary tests with stub scores, not biometric calibration.
+        with patch.dict(os.environ):
+            os.environ.pop('VOICE_SIGNIN_THRESHOLD',None)
+            self.assertEqual(voice_signin.threshold(),.60)
+            c,number,_=self.enrolled();ch=self.start(c,number)
+            self.assertFalse(self.verify(c,ch,score=.5999).json()['authenticated'])
+            self.assertFalse(self.verify(c,ch,score=.9,spoken='wrong code').json()['authenticated'])
+            self.assertTrue(self.verify(c,ch,score=.6114).json()['authenticated'])
+            c,number,_=self.enrolled();ch=self.start(c,number)
+            self.assertTrue(self.verify(c,ch,score=.60).json()['authenticated'])
     def test_three_failures_persist_across_challenges_and_pin_recovery_works(self):
         c,number,_=self.enrolled();ch=self.start(c,number)
         for n in range(3):self.assertEqual(self.verify(c,ch,score=.1).json()['attempts_remaining'],2-n)
@@ -59,7 +76,9 @@ class VoiceOnlyTests(unittest.TestCase):
         self.assertEqual(c.get(self.base+'/api/state').status_code,200)
     def test_research_only_consent_and_unknown_account_cannot_sign_in(self):
         c,number,_=self.enrolled(speaker_service.NOTICE);ch=self.start(c,number)
-        self.assertFalse(self.verify(c,ch).json()['authenticated'])
+        for _ in range(4):
+            result=self.verify(c,ch).json();self.assertFalse(result['authenticated']);self.assertEqual(result['reason'],'setup_required');self.assertEqual(result['attempts_remaining'],3)
+        self.assertEqual(self.start(c,number)['attempts_remaining'],3)
         with requests.Session() as unknown:
             other=self.start(unknown,'00000000');self.assertEqual(set(other),set(ch));self.assertFalse(self.verify(unknown,other).json()['authenticated'])
     def test_expired_cross_browser_and_used_challenges_fail(self):
@@ -88,6 +107,16 @@ class VoiceOnlyTests(unittest.TestCase):
         c,number,_=self.enrolled();self.assertTrue(self.verify(c,self.start(c,number)).json()['authenticated'])
         c.post(self.base+'/api/speaker/revoke',json={});self.assertEqual(c.get(self.base+'/api/state').status_code,403)
         self.assertEqual(c.post(self.base+'/api/access/verify',json={'transcript':'1234'}).status_code,403)
+    def test_pin_enrollment_can_recover_voice_lock_without_reusing_old_challenge(self):
+        c,number,owner=self.enrolled();old=self.start(c,number)
+        for _ in range(3):self.assertFalse(self.verify(c,old,score=.1).json()['authenticated'])
+        self.assertEqual(c.post(self.base+'/api/account/pin',json={'kind':'login','number':number,'pin':'0472'}).status_code,200)
+        now=time.time();profile=SpeakerProfile(secrets.token_hex(16),owner,'fixture',tuple([.1]*256),ConsentRecord(owner,'fixture',now,now+3600,voice_signin.NOTICE),now,now+3600,3)
+        with patch('speaker_service.enroll',return_value=profile):
+            self.assertEqual(c.post(self.base+'/api/speaker/enroll',json={'consent':True,'notice':voice_signin.NOTICE,'recordings':['1','2','3']}).status_code,200)
+        c.post(self.base+'/api/account/logout',json={});self.assertEqual(self.verify(c,old).status_code,409)
+        self.assertEqual(self.start(c,number)['attempts_remaining'],3)
+
     def test_model_failure_does_not_use_a_trial(self):
         c,number,_=self.enrolled();ch=self.start(c,number)
         with patch('recognition_service.transcribe',side_effect=RuntimeError('busy')):

@@ -61,7 +61,7 @@
   if(ok){resetPhoto();openCamera();}return ok;
  }
  function command(text,extra){
-  if(state.conversation_mode==='questions'||state.stage!=='photo'||!state.photo_preview)return null;
+  if((window.saatiJourney?!window.saatiJourney.isProductContext(state):state.conversation_mode==='questions')||state.stage!=='photo'||!state.photo_preview)return null;
   const value=text.trim().toLocaleLowerCase().replace(/[.!?।]+$/,'');
   if(['yes','approve','confirm','use enhanced photos','हाँ','हां','जी हाँ','হয়','হয়','అవును'].includes(value))return approve('main',extra);
   if(['keep original','use original','मूल फोटो रखें','मूल फोटो ही रखें','মূল ফটো ৰাখক','అసలు ఫోటో ఉంచండి'].includes(value))return approve('original',extra);

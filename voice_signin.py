@@ -1,5 +1,5 @@
 """Explicit experimental voice-only sign-in. No claim of production biometric security."""
-import base64,hashlib,hmac,math,os,re,secrets,time
+import base64,hashlib,hmac,math,os,re,secrets,time,logging
 import accounts,access,speaker_service
 NOTICE='voice-signin-prototype-v1'
 MAX_ATTEMPTS=3
@@ -17,13 +17,22 @@ def initialize(db):
     ''')
 
 def threshold():
-    value=float(os.getenv('VOICE_SIGNIN_THRESHOLD','0.75'))
+    # User-selected prototype setting, not a calibrated biometric threshold.
+    value=float(os.getenv('VOICE_SIGNIN_THRESHOLD','0.60'))
     if not math.isfinite(value) or not .5<=value<=1:raise RuntimeError('Invalid experimental voice threshold')
     return value
 
 def limit(db,scope,now):
     row=db.execute('SELECT * FROM voice_signin_limits WHERE scope=?',(scope,)).fetchone()
     return row['attempts'] if row and row['until']>now else 0
+
+def enrolled(db,account,data_dir):
+    """A fresh profile set up after PIN sign-in starts fresh voice trials."""
+    row=db.execute('SELECT number FROM pin_accounts WHERE account=?',(account,)).fetchone()
+    if row:
+        scope='account:'+hmac.digest(accounts.pin_pepper(data_dir),row['number'].encode(),'sha256').hex()
+        db.execute('DELETE FROM voice_signin_limits WHERE scope=?',(scope,))
+    db.execute('DELETE FROM voice_signins WHERE account=?',(account,))
 
 def fail(db,row,now):
     for scope in (row['scope'],row['ip_scope']):
@@ -79,7 +88,12 @@ def handle(handler,path,connect,lock,data_dir):
             if row['processing']:return handler.send(409,{'error':'This recording is already being checked.'})
             stored=speaker_service.profile(db,row['account'],data_dir) if row['account'] else None
             if not stored or stored.consent.notice_version!=NOTICE:
-                return handler.send(200,fail(db,row,now))
+                # Research-only consent cannot silently become login consent.
+                # Missing setup is not a failed recording and must not lock PIN
+                # users out of trying their freshly enrolled voice later.
+                return handler.send(200,{'authenticated':False,'experimental':True,
+                    'attempts_remaining':MAX_ATTEMPTS-limit(db,row['scope'],now),'locked':False,
+                    'reason':'setup_required','error':'Check your account number, then sign in with PIN and enroll three new samples for experimental voice sign-in. No voice trial was used.'})
             consent_revision=speaker_service.revision(db,row['account'])
             db.execute('UPDATE voice_signins SET processing=1 WHERE session=?',(sid,));claimed=row['challenge']
         encoded=body.get('recording')
@@ -96,7 +110,15 @@ def handle(handler,path,connect,lock,data_dir):
         if not isinstance(transcript,str) or not transcript.strip():raise ValueError('No clear speech. Record again; no attempt was used.')
         assessment=speaker_service.assess(encoded,stored)
         score=assessment.get('similarity');cutoff=threshold()
-        matched=access.normalize_digits(transcript)==row['code'] and isinstance(score,(int,float)) and not isinstance(score,bool) and math.isfinite(score) and score>=cutoff
+        heard_digits=access.normalize_digits(transcript)
+        code_matched=heard_digits==row['code']
+        if os.getenv('SAATI_VOICE_DEBUG')=='1' and os.getenv('VERCEL')!='1':
+            # Explicit local debugging only. No audio, transcript, challenge,
+            # profile vector or account identifier is retained in this output.
+            logging.warning('Local voice check: score=%s cutoff=%s code_matched=%s speech_seconds=%s recording_seconds=%s',
+                            round(score,4) if isinstance(score,(int,float)) else None,cutoff,code_matched,
+                            assessment.get('speech_seconds'),assessment.get('recording_seconds'))
+        matched=code_matched and isinstance(score,(int,float)) and not isinstance(score,bool) and math.isfinite(score) and score>=cutoff
         with lock,connect() as db:
             latest=db.execute('SELECT * FROM voice_signins WHERE session=?',(sid,)).fetchone()
             active=speaker_service.profile(db,row['account'],data_dir)
@@ -107,7 +129,9 @@ def handle(handler,path,connect,lock,data_dir):
             if limit(db,row['scope'],time.time())>=MAX_ATTEMPTS or limit(db,row['ip_scope'],time.time())>=30:
                 return handler.send(429,{'error':'Voice sign-in is paused. Use PIN instead.','locked':True})
             db.execute('INSERT INTO voice_signin_replays VALUES(?,?,?)',(row['account'],fingerprint,time.time()+86400))
-            if not matched:return handler.send(200,fail(db,row,time.time()))
+            if not matched:
+                return handler.send(200,{**fail(db,row,time.time()),'heard_digits':heard_digits,
+                    'code_matched':code_matched,'reason':'voice_not_verified' if code_matched else 'code_mismatch'})
             # Both the spoken challenge and the experimental voice comparison passed.
             db.execute('DELETE FROM voice_signins WHERE session=?',(sid,))
             db.execute('DELETE FROM voice_signin_limits WHERE scope=?',(row['scope'],))

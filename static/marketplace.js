@@ -7,5 +7,14 @@
  copy?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(input.value);status.textContent=copy.dataset.copied;}catch(_){input.focus();input.select();}});
  // These are regular GET forms as well, so search/filter/language changes work without JS.
  for(const id of ['shopSort','marketLanguage'])document.getElementById(id)?.addEventListener('change',event=>event.target.form.requestSubmit());
+ const checkout=document.getElementById('customerCheckout');
+ checkout?.addEventListener('click',async()=>{
+  checkout.disabled=true;
+  try{
+   const response=await fetch('/api/orders/share',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({listing:checkout.dataset.listing})});
+   const data=await response.json();if(!response.ok)throw Error(data.error);
+   location.assign(data.url+'?lang='+encodeURIComponent(checkout.dataset.lang));
+  }catch(error){document.getElementById('checkoutNotice').textContent=error.message;checkout.disabled=false}
+ });
  document.addEventListener('visibilitychange',()=>{for(const image of document.querySelectorAll('.shop-hero-gallery img'))image.style.animationPlayState=document.hidden?'paused':'running';});
 })();

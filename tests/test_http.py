@@ -24,6 +24,90 @@ class HTTPFlow(unittest.TestCase):
     def passkey_client(self):
         return register_client(requests.Session(),self.base)
 
+    def test_dispatch_checkout_stock_privacy_and_status(self):
+        with requests.Session() as seller, requests.Session() as customer, requests.Session() as another:
+            for client in (seller,another):
+                self.assertEqual(client.post(self.base+'/api/account/pin',json={'kind':'register','pin':'0472','confirmation':'0472'}).status_code,200)
+            share=seller.post(self.base+'/api/orders/share',json={'listing':'DEMO-VASE-001'})
+            self.assertEqual(share.status_code,200)
+            url=share.json()['url']
+            self.assertEqual(customer.get(self.base+url).status_code,200)
+            self.assertEqual(customer.get(self.base+url+'/photo').status_code,200)
+            checkout=self.base+'/api/checkout/'+url.rsplit('/',1)[-1]
+            data={'request_id':'a'*32,'customer':'Asha Sharma','address':'12 Lotus Lane, Jaipur','quantity':2,'payment':'paid'}
+            receipt=customer.post(checkout,json=data)
+            self.assertEqual(receipt.status_code,200)
+            self.assertEqual(receipt.json(),customer.post(checkout,json=data).json())
+            self.assertEqual(customer.post(checkout,json=dict(data,request_id='b'*32,quantity=100)).status_code,400)
+            orders=seller.get(self.base+'/api/orders').json()['orders']
+            self.assertEqual(len(orders),1)
+            order=orders[0]
+            self.assertEqual(order['status'],'New')
+            self.assertEqual(order['quantity'],2)
+            self.assertEqual(order['address'],data['address'])
+            self.assertEqual(order['packaging_type'],'fragile')
+            label=self.base+'/orders/'+order['id']+'/label'
+            self.assertIn(data['customer'],seller.get(label).text)
+            self.assertEqual(another.get(label).status_code,404)
+            self.assertEqual(customer.get(label).status_code,401)
+            self.assertEqual(another.get(self.base+'/api/orders').json()['orders'],[])
+            endpoint=self.base+'/api/orders/status'
+            self.assertEqual(another.post(endpoint,json={'id':order['id'],'status':'Packed'}).status_code,400)
+            self.assertEqual(seller.post(endpoint,json={'id':order['id'],'status':'Delivered'}).status_code,400)
+            for status in ('Packed','Dispatched','Delivered'):
+                updated=seller.post(endpoint,json={'id':order['id'],'status':status})
+                self.assertEqual(updated.status_code,200,updated.text)
+                self.assertEqual(updated.json()['order']['status'],status)
+            self.assertTrue(updated.json()['order']['tracking'].startswith('SIM-'))
+
+    def test_practice_orders_are_private_and_separate(self):
+        with requests.Session() as owner, requests.Session() as other:
+            for client in (owner,other):
+                self.assertEqual(client.post(self.base+'/api/account/pin',json={'kind':'register','pin':'0472','confirmation':'0472'}).status_code,200)
+            result=owner.get(self.base+'/api/orders').json()
+            self.assertEqual(result['orders'],[])
+            practice=result['examples']
+            self.assertGreaterEqual(len(practice),4)
+            self.assertEqual(set(o['status'] for o in practice),{'New','Packed','Dispatched','Delivered'})
+            sample=next(o for o in practice if o['status']=='New')
+            label=self.base+'/orders/'+sample['id']+'/label'
+            self.assertEqual(owner.get(label).status_code,200)
+            self.assertEqual(other.get(label).status_code,404)
+            updated=owner.post(self.base+'/api/orders/status',json={'id':sample['id'],'status':'Packed'})
+            self.assertEqual(updated.status_code,200,updated.text)
+            result=owner.get(self.base+'/api/orders').json()
+            self.assertEqual(result['orders'],[])
+            self.assertEqual(next(o for o in result['examples'] if o['id']==sample['id'])['status'],'Packed')
+            self.assertNotIn(sample['id'],[o['id'] for o in other.get(self.base+'/api/orders').json()['examples']])
+
+    def test_daybook_is_private_idempotent_and_separate_from_drafts(self):
+        self.assertEqual(requests.get(self.base+'/api/book').status_code,401)
+        with requests.Session() as owner, requests.Session() as other:
+            url=self.base+'/api/book'
+            for client in (owner,other):
+                signup=client.post(self.base+'/api/account/pin',json={'kind':'register','pin':'0472','confirmation':'0472'})
+                self.assertEqual(signup.status_code,200)
+                self.assertEqual(client.get(url).json()['entries'],[])
+            before=owner.get(self.base+'/api/state').json()
+            today=owner.get(url).json()['today']
+            sale=dict(day=today,id='a'*32,kind='sale',note='Three orders',paise=180000,orders=3)
+            expense=dict(day=today,id='b'*32,kind='expense',note='Clay',paise=35050,orders=0)
+            for invalid in [dict(sale,paise=True),dict(sale,paise=-5),dict(sale,orders=0),dict(sale,day='2099-01-01'),dict(expense,orders=1)]:
+                self.assertEqual(owner.post(url,json=invalid).status_code,400)
+            for row in [sale,sale,expense,dict(kind='target',day=today,paise=150000)]:
+                self.assertEqual(owner.post(url,json=row).status_code,200)
+            self.assertEqual(owner.post(url,json=dict(sale,paise=1)).status_code,400)
+            self.assertEqual(owner.get(self.base+'/api/state').json(),before)
+            removal=dict(kind='remove',id=sale['id'])
+            other.post(url,json=removal)
+            self.assertEqual(other.get(url).json()['entries'],[])
+            self.assertEqual(other.get(url).json()['targets'],[])
+            saved=owner.get(url).json()
+            self.assertEqual(len(saved['entries']),2)
+            self.assertEqual(saved['targets'],[dict(day=today,paise=150000)])
+            self.assertEqual(owner.get(self.base+'/api/history').json()['sales'][0]['orders'],3)
+            self.assertEqual(len(owner.post(url,json=removal).json()['entries']),1)
+
     def verified_client(self):
         client=self.passkey_client()
         code=client.post(self.base+'/api/access/start',json={}).json()
@@ -109,7 +193,7 @@ class HTTPFlow(unittest.TestCase):
 
     def test_public_design_assets_do_not_expose_private_product_routes(self):
         with requests.Session() as client:
-            for path,kind in [('/design.css','text/css'),('/craft-ui.js','application/javascript'),('/craft-scenes.js','application/javascript'),('/assets/studio-potter.jpg','image/jpeg'),('/assets/feature-sell.jpg','image/jpeg'),('/assets/feature-track.jpg','image/jpeg'),('/assets/feature-ask.jpg','image/jpeg'),('/assets/craft-ribbon.png','image/png'),('/assets/fonts/dm-sans.woff2','font/woff2'),('/assets/fonts/fraunces.woff2','font/woff2')]:
+            for path,kind in [('/companion.css','text/css'),('/companion.js','application/javascript'),('/atelier.css','text/css'),('/opening.js','application/javascript'),('/assets/potter.jpg','image/jpeg'),('/assets/namaste.wav','audio/wav'),('/design.css','text/css'),('/craft-ui.js','application/javascript'),('/craft-scenes.js','application/javascript'),('/assets/studio-potter.jpg','image/jpeg'),('/assets/feature-sell.jpg','image/jpeg'),('/assets/feature-track.jpg','image/jpeg'),('/assets/feature-ask.jpg','image/jpeg'),('/assets/craft-ribbon.png','image/png'),('/assets/fonts/dm-sans.woff2','font/woff2'),('/assets/fonts/fraunces.woff2','font/woff2')]:
                 response=client.get(self.base+path)
                 self.assertEqual(response.status_code,200,path)
                 self.assertIn(kind,response.headers['Content-Type'])
@@ -441,6 +525,18 @@ class HTTPFlow(unittest.TestCase):
         self.assertIn('id="productJourney"',page)
         self.assertNotIn('data-published-id=',page)
         self.assertEqual(requests.get(self.base+'/listing/'+'a'*32,timeout=5).status_code,401)
+
+    def test_task_view_is_saved_separately_from_product_draft(self):
+        with self.verified_client() as client:
+            def send(text):
+                r=client.post(self.base+'/api/chat',json={'message':text},timeout=10)
+                self.assertEqual(r.status_code,200);return r.json()
+            send('sell a new product');draft=send('Bamboo basket')['product']
+            for message,task in [('other questions','questions'),('check product stats','records'),('raw material prices','materials')]:
+                state=send(message);self.assertEqual(state['active_task'],task)
+                restored=client.get(self.base+'/api/state').json()
+                self.assertEqual(restored['active_task'],task);self.assertEqual(restored['product'],draft)
+            state=send('continue my product');self.assertEqual(state['active_task'],'product');self.assertEqual(state['product'],draft)
 
     def test_complete_listing(self):
         with self.verified_client() as client:

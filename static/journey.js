@@ -9,6 +9,7 @@
  };
  const editHints={'en-IN':'Tell Saathi which detail you want to change. The updated product will need a fresh review.','hi-IN':'साथी को बताइए कौन सी जानकारी बदलनी है। बदले हुए सामान को फिर से जाँचना होगा।','as-IN':'সাথীক কোনটো তথ্য সলনি কৰিব বিচাৰে কওক। সলনি কৰা সামগ্ৰী আকৌ চাব লাগিব।','te-IN':'ఏ వివరాన్ని మార్చాలో సాథీకి చెప్పండి. మార్చిన వస్తువును మళ్లీ పరిశీలించాలి.'};
  const words=locale=>packs[locale]||packs['en-IN'];
+ const isProductContext=s=>s.conversation_mode!=='questions'&&(!s.active_task||s.active_task==='product');
  const positive=value=>typeof value==='number'&&Number.isFinite(value)&&value>0;
  const text=value=>typeof value==='string'&&value.trim().length>0;
  const photo=value=>typeof value==='string'&&/^[a-f0-9]{32}\.(jpg|png)$/.test(value);
@@ -34,7 +35,7 @@
  function hint(s,view,locale){const w=words(locale);return view.published?w.publishedHint:view.paused?w.paused:view.editing?(editHints[locale]||editHints['en-IN']):s.stage==='photo'&&s.photo_preview?w.photoReview:s.stage==='price_confirm'&&view.current===3?w.priceReview:w.hints[view.current];}
  function change(before,after,locale){
   const a=derive(before),b=derive(after),w=words(locale);
-  if(!b.active||b.paused||b.editing)return '';
+  if(!b.active||!isProductContext(after)||b.editing)return '';
   if(!a.active)return w.intro;
   if(b.completed>a.completed)return w.progress.replace('{done}',b.completed);
   if(b.completed<a.completed)return w.review;
@@ -63,7 +64,7 @@
  }
  function render(s,options={}){
   const host=$('productJourney'),slot=$('journeySlot');if(!host||!slot)return;
-  const view=derive(s,options.publishedId),visible=!!options.visible&&view.active;
+  const view=derive(s,options.publishedId),visible=!!options.visible&&view.active&&(view.published||isProductContext(s));
   host.hidden=!visible;slot.hidden=!visible||view.published;
   const parent=view.published?$('listingPage'):slot;
   if(parent&&host.parentElement!==parent)parent.prepend(host);
@@ -88,5 +89,5 @@
    node.setAttribute('aria-label',w.steps[i]+': '+$('journeyState'+i).textContent);
   }
  }
- window.saatiJourney={derive,change,render,words,description:()=>lastDescription.map(x=>[...x])};
+ window.saatiJourney={derive,change,render,words,isProductContext,description:()=>lastDescription.map(x=>[...x])};
 })();

@@ -1,7 +1,7 @@
 import os, json, sqlite3, secrets, logging, threading, re, html, base64, io, uuid, time
 from pathlib import Path
 from tempfile import gettempdir
-import errno,hashlib
+import errno,hashlib,sys
 from http.client import HTTPConnection,HTTPException
 from flask import Flask
 from cloud import make_app
@@ -21,6 +21,8 @@ from photo_quality import quality_issue
 from amazon_sandbox import sandbox_test
 from preview import preview
 import vision_api
+import ledger
+import dispatch_orders
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from urllib.parse import urlparse,parse_qs
@@ -65,6 +67,8 @@ def init_db():
         db.executescript('''CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY,state TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS listings (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS sales (id INTEGER PRIMARY KEY,owner TEXT NOT NULL,name TEXT NOT NULL,quantity INTEGER NOT NULL,total REAL NOT NULL);''')
+        ledger.initialize(db)
+        dispatch_orders.initialize(db)
         access.initialize(db)
         accounts.initialize(db)
         speaker_service.initialize(db)
@@ -100,7 +104,7 @@ def store(db,sid,s):
 def records(db,sid):
     ls=[json.loads(r['data']) for r in db.execute('SELECT data FROM listings WHERE owner=? ORDER BY rowid DESC',(sid,))]
     ss=[dict(r) for r in db.execute('SELECT name,quantity,total FROM sales WHERE owner=? ORDER BY id DESC',(sid,))]
-    return ls,ss
+    return ls,ss+ledger.sales(db,sid)
 
 def photo_names(product):
     names={product.get('photo')}
@@ -151,15 +155,15 @@ def restore_photos(db,owner,names):
 
 
 def state_view(s,ai):
-    return {'conversation_mode':s.get('conversation_mode','product'),'stage':s['stage'],'product':s['product'],'history':s['history'],'lyzr':getattr(ai,'configured',ai.ready),'vision_configured':vision_api.configured(),'auto_enhance':True,'marketplace':'demo','language':s.get('language','en-IN'),'market':s.get('market'),'photo_preview':s.get('photo_preview'),'material_market':s.get('material_market'),'material_request':s.get('material_request'),'search_configured':bool(os.getenv('SERPER_API_KEY','').strip()),'material_search_configured':material_search_configured(),'revision':s.get('revision',0),'approval_voice':bool(s.get('approval_voice',False)),'approval_language':s.get('approval_language')}
+    return {'active_task':s.get('active_task','questions' if s.get('conversation_mode')=='questions' else 'product'),'conversation_mode':s.get('conversation_mode','product'),'stage':s['stage'],'product':s['product'],'history':s['history'],'lyzr':getattr(ai,'configured',ai.ready),'vision_configured':vision_api.configured(),'auto_enhance':True,'marketplace':'demo','language':s.get('language','en-IN'),'market':s.get('market'),'photo_preview':s.get('photo_preview'),'material_market':s.get('material_market'),'material_request':s.get('material_request'),'packaging_request':s.get('packaging_request'),'packaging_result':s.get('packaging_result'),'search_configured':bool(os.getenv('SERPER_API_KEY','').strip()),'material_search_configured':material_search_configured(),'revision':s.get('revision',0),'approval_voice':bool(s.get('approval_voice',False)),'approval_language':s.get('approval_language')}
 
 PUBLIC_TYPES={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
               '.json':'application/json; charset=utf-8','.js':'application/javascript; charset=utf-8'}
 PUBLIC_FILES=frozenset({
     '/', '/style.css', '/app.js', '/guidance.js', '/access.js', '/account.js', '/tasks.js',
-    '/task-copy.json', '/photos.js', '/photo-copy.json', '/speech-end.js', '/listing.js',
+    '/task-copy.json', '/photos.js', '/photo-copy.json', '/speech-end.js', '/flower.js', '/companion.js', '/companion.css', '/book.js', '/book.css', '/book-data.js', '/packing.js', '/packing.css', '/orders.js', '/orders.css', '/checkout.js', '/listing.js',
     '/journey.js', '/journey.css', '/voice-login.js', '/voice-actions.json', '/voice-actions.js', '/design.css',
-    '/craft-ui.js', '/craft-scenes.js', '/marketplace.css', '/marketplace.js', '/enhance.js',
+    '/craft-ui.js', '/craft-scenes.js', '/atelier.css', '/artisan-motion.js', '/opening.js', '/language-choice.js', '/marketplace.css', '/marketplace.js', '/enhance.js',
 })
 
 class Handler(BaseHTTPRequestHandler):
@@ -419,6 +423,7 @@ class Handler(BaseHTTPRequestHandler):
                     db.execute('INSERT OR REPLACE INTO speaker_profiles VALUES(?,?,?,?)',
                         (account,encrypted,profile.expires_at,body['notice']))
                     db.execute("DELETE FROM access_login_grants WHERE account=? AND method='voice_experimental'",(account,))
+                    if body['notice']==voice_signin.NOTICE:voice_signin.enrolled(db,account,DATA)
                 return self.send(200,{'voice_enrolled':True,'expires_at':profile.expires_at,'status':'experimental'})
             if not stored: raise ValueError('Please enroll your voice first, with your permission.')
             result=speaker_service.assess(body.get('recording'),stored)
@@ -448,6 +453,9 @@ class Handler(BaseHTTPRequestHandler):
             body=re.sub(r'<body(?=[\s>])','<body data-hosted="true"',body,count=1)
             if not POSTGRES:
                 body=body.replace('</header>','</header><p class="demo-notice">Temporary demo · Use sample data only. Accounts and photos may reset.</p>',1)
+        if not HOSTED and sys.platform == 'darwin' and typ.startswith('text/html'):
+            if isinstance(body,bytes): body=body.decode('utf-8')
+            body=re.sub(r'<body(?=[\s>])','<body data-mac-voice="true"',body,count=1)
         if typ.startswith('text/html') and not (Path(os.getenv('SAATI_TTS_MODELS','.models/mms'))/'manifest.json').is_file():
             if isinstance(body,bytes): body=body.decode('utf-8')
             body=re.sub(r'<body(?=[\s>])','<body data-speech="device"',body,count=1)
@@ -463,6 +471,8 @@ class Handler(BaseHTTPRequestHandler):
         if path in PUBLIC_FILES:
             asset=ROOT/'static'/('index.html' if path=='/' else path[1:])
             return self.send(200,asset.read_bytes(),PUBLIC_TYPES[asset.suffix])
+        if re.fullmatch(r'/assets/(?:namaste|ask-(?:all-)?(?:en|hi|as|te))\.wav',path):
+            return self.send(200,(ROOT/'static'/path.lstrip('/')).read_bytes(),'audio/wav',cache_control='private, max-age=86400')
         if re.fullmatch(r'/assets/(?:fonts/)?[A-Za-z0-9_-]+\.(?:png|jpg|woff2|txt)',path):
             asset=ROOT/'static'/path.lstrip('/')
             if not asset.is_file():return self.send(404,{'error':'Asset unavailable.'})
@@ -490,6 +500,26 @@ class Handler(BaseHTTPRequestHandler):
                 if not item:return self.send(404,{'error':'This product is not available in this demo catalogue.'})
                 page=demo_market.detail(item,items,options,verified)
             return self.send(200,page,'text/html; charset=utf-8')
+        checkout_match=re.fullmatch(r'/marketplace/checkout/([a-f0-9]{48})(/photo)?',path)
+        if checkout_match:
+            with connect() as db:
+                link=dispatch_orders.checkout(db,checkout_match[1])
+                if not link:return self.send(404,{'error':'Checkout link unavailable.'})
+                if checkout_match[2]:
+                    source=link['snapshot'].get('image','')
+                    if re.fullmatch(r'/assets/[A-Za-z0-9_-]+\.jpg',source):
+                        asset=ROOT/'static'/source.lstrip('/')
+                        if asset.is_file():return self.send(200,asset.read_bytes(),'image/jpeg')
+                    if re.fullmatch(r'/photo/[a-f0-9]{32}\.(?:jpg|png)',source):
+                        name=source.rsplit('/',1)[-1]
+                        kind='image/png' if name.endswith('.png') else 'image/jpeg'
+                        if POSTGRES:
+                            photo=db.execute('SELECT image FROM product_photos WHERE owner=? AND name=?',(link['owner'],name)).fetchone()
+                            if photo:return self.send(200,bytes(photo['image']),kind)
+                        elif (UPLOADS/name).is_file():return self.send(200,(UPLOADS/name).read_bytes(),kind)
+                    return self.send(404,{'error':'Photo unavailable.'})
+                lang=parse_qs(urlparse(self.path).query).get('lang',['en-IN'])[0]
+                return self.send(200,dispatch_orders.checkout_page(link,lang),'text/html; charset=utf-8')
         if not self.actor: return self.send(401,{'error':'Sign in to your account first.','account_required':True})
         if path=='/api/access':
             with connect() as db: return self.send(200,self.access_view(db))
@@ -503,6 +533,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200,page.replace('{{provider}}',provider),'text/html; charset=utf-8')
         if path=='/api/state':
             with connect() as db: return self.send(200,state_view(get_state(db,self.actor),Lyzr()))
+        if path=='/api/orders':
+            with connect() as db:return self.send(200,{'orders':dispatch_orders.read(db,self.actor),'examples':dispatch_orders.practice_orders(db,self.actor)})
+        label_match=re.fullmatch(r'/orders/([a-f0-9]{32})/label',path)
+        if label_match:
+            with connect() as db:order=dispatch_orders.find(db,self.actor,label_match[1])
+            if not order:return self.send(404,{'error':'Order unavailable.'})
+            return self.send(200,dispatch_orders.label(order),'text/html; charset=utf-8')
+        if path=='/api/book':
+            with connect() as db: return self.send(200,ledger.read(db,self.actor))
         if path=='/api/history':
             with connect() as db:
                 ls,ss=records(db,self.actor); return self.send(200,{'listings':ls,'sales':ss})
@@ -547,6 +586,40 @@ class Handler(BaseHTTPRequestHandler):
             return voice_signin.handle(self,path,connect,LOCK,DATA)
         if path.startswith('/api/account/') or path.startswith('/api/speaker/'):
             return self.identity_route(path)
+        if path=='/api/language-choice' and not HOSTED:
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0 < length <= 1048576:
+                    raise ValueError('Invalid length')
+                body=json.loads(self.rfile.read(length))
+                if not isinstance(body,dict) or not isinstance(body.get('recording'),str):
+                    raise ValueError('Invalid clip')
+                from recognition_service import spoken_language
+                choice=spoken_language(body['recording'])
+                if choice:return self.send(200,{'language':choice})
+            except (ValueError,TypeError):
+                pass
+            except Exception:
+                return self.send(503,{'error':'Language recognition unavailable.'})
+            return self.send(422,{'error':'Please say just one language name.'})
+        order_match=re.fullmatch(r'/api/checkout/([a-f0-9]{48})',path)
+        if order_match:
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0<length<=4096:raise ValueError('Check the order details.')
+                body=json.loads(self.rfile.read(length))
+                if not isinstance(body,dict):raise ValueError('Check the order details.')
+                with LOCK,connect() as db:
+                    link=dispatch_orders.checkout(db,order_match[1])
+                    if not link:return self.send(404,{'error':'Checkout link unavailable.'})
+                    if POSTGRES:db.lock('dispatch:'+link['owner'])
+                    link=dispatch_orders.checkout(db,order_match[1])
+                    order_id=dispatch_orders.place(db,link,body);db.commit()
+                return self.send(200,{'order_code':'KS-'+order_id[:8].upper()})
+            except (TypeError,ValueError):return self.send(400,{'error':'Check customer, address, quantity and availability.'})
+            except Exception:
+                logging.exception('Checkout unavailable')
+                return self.send(503,{'error':'Order unavailable. Please try again.'})
         if path!='/api/speech' and not self.actor:
             return self.send(401,{'error':'Sign in to your account first.','account_required':True})
         if path.startswith('/api/access/'):
@@ -600,7 +673,7 @@ class Handler(BaseHTTPRequestHandler):
                 body=json.loads(self.rfile.read(length))
                 if not isinstance(body,dict): raise ValueError('Invalid speech request.')
                 from speech_service import synthesize
-                return self.send(200,synthesize(body.get('text'),body.get('language')),'audio/wav')
+                return self.send(200,synthesize(body.get('text'),body.get('language'),mac=not HOSTED and sys.platform=='darwin'),'audio/wav')
             except (ValueError,TypeError) as error:
                 return self.send(422,{'error':str(error)})
             except Exception:
@@ -611,12 +684,35 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(403,{'error':'Choose Continue with PIN only, or complete the optional spoken code.','access_required':True})
         if path in {'/api/photo/prepare','/api/photo/approve','/api/photo/reject'}:return self.photo_action(path.rsplit('/',1)[-1])
         if path=='/api/transcribe':return self.transcribed_message()
-        if path not in {'/api/chat','/api/photo','/api/enhance','/api/analyze','/api/amazon-test'}: return self.send(404,{'error':'Not available.'})
+        if path not in {'/api/orders/share','/api/orders/status','/api/book','/api/chat','/api/photo','/api/enhance','/api/analyze','/api/amazon-test'}: return self.send(404,{'error':'Not available.'})
         try:
             length=int(self.headers.get('Content-Length','0'))
             if not 0<length<=MAX_BODY: raise ValueError('Please send a smaller file or message.')
             body=json.loads(self.rfile.read(length))
             if not isinstance(body,dict): raise ValueError('Please try again.')
+            if path in ('/api/orders/share','/api/orders/status'):
+                with LOCK,connect() as db:
+                    if not self.has_access(db):return self.send(403,{'error':'Sign in again.'})
+                    if POSTGRES:db.lock('dispatch:'+self.actor)
+                    if path.endswith('/share'):
+                        import demo_market
+                        listings,_=records(db,self.actor)
+                        item=next((x for x in demo_market.catalogue(listings) if x['id']==body.get('listing')),None)
+                        if not item:return self.send(404,{'error':'Product unavailable.'})
+                        result={'url':dispatch_orders.share(db,self.actor,item)}
+                    else:
+                        order_id=body.get('id')
+                        if not isinstance(order_id,str) or not re.fullmatch('[a-f0-9]{32}',order_id):raise ValueError('Choose an order.')
+                        result={'order':dispatch_orders.advance(db,self.actor,order_id,body.get('status'))}
+                    db.commit()
+                return self.send(200,result)
+            if path=='/api/book':
+                with LOCK,connect() as db:
+                    if not self.has_access(db): return self.send(403,{'error':'Sign in again.'})
+                    ledger.write(db,self.actor,body)
+                    result=ledger.read(db,self.actor)
+                    db.commit()
+                return self.send(200,result)
             if path=='/api/analyze':
                 # Standalone edits never read or mutate drafts, approvals or listings.
                 try:

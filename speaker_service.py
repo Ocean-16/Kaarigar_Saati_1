@@ -125,9 +125,11 @@ def assess(encoded,stored):
     if not LOCK.acquire(blocking=False): raise RuntimeError('Voice processing is busy. Please try again.')
     try:
         samples,rate=decode(encoded)
-        if (SileroVAD().analyze(samples,rate).speech_duration_seconds or 0)<1.5:
+        speech_seconds=SileroVAD().analyze(samples,rate).speech_duration_seconds or 0
+        if speech_seconds<1.5:
             raise ValueError('Please speak clearly for at least three seconds.')
         result=verify_speaker(samples,rate,stored,subject_id=stored.subject_id)
         return {'status':result.status,'similarity':result.score,'authenticated_by_voice':False,
+                'speech_seconds':speech_seconds,'recording_seconds':len(samples)/rate,
                 'message':'Experimental voice similarity; no validated match threshold. Your PIN or registered account credential protects access.'}
     finally: LOCK.release()

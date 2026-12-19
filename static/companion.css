@@ -1,0 +1,221 @@
+/* Keep the studio's controls together and leave room for the work. */
+.site-header{position:sticky;top:0;z-index:12;background:var(--grain),#f8efe2;padding:12px max(3vw,20px);gap:16px;align-items:center}
+.site-header .brand{margin-right:auto}
+.site-header #accountTools{margin:0;padding:0;flex-wrap:nowrap}
+#accountTools button,.guidance-toolbar button,.guidance-toolbar #guidanceStatus{font-size:14px;color:#533b2e}
+.site-header .language-start{margin:0;flex-wrap:nowrap;color:#533b2e;font-size:14px;white-space:nowrap}
+#startLanguage,#photoLanguage{margin:0;padding:7px 10px;width:132px;min-height:42px;font-size:16px;color:#452f26;background:#fffaf1;border:1px solid #bca58d;border-radius:10px}
+.site-header #status:not([role=alert]),#speakerAssessment:empty,.auth-topline label[hidden],#voiceLanguageLabel{display:none}
+body:has(#welcome:not([hidden])) .layout{margin-top:16px}
+.layout #welcome{padding-top:0}
+.studio-heading{align-items:center;margin-bottom:16px}
+.studio-heading #taskTitle{font-size:clamp(30px,3vw,40px);line-height:1.2;margin:0 0 4px;overflow-wrap:anywhere}
+.studio-heading #taskIntro,.studio-banner p,.studio-task .task-note,.studio-market-link small,.studio-start p,.studio-demo.note,.access-gate .note,.conversation .note,.layout aside .note,.choice small{color:#57463a;font-size:15px;line-height:1.45}
+.studio-heading .guidance-toolbar{flex:none;min-width:0;max-width:34%;gap:6px}
+#hearGuidance{min-height:42px;padding:9px 16px;background:#fff8eb;border:1px solid #ceb596}
+#guidanceStatus:empty{display:none}
+#welcome .studio-banner{min-height:0;grid-template-columns:1.1fr 1fr}
+#welcome .studio-banner>div:first-child{padding:18px clamp(20px,3vw,42px)}
+#welcome .studio-banner h2{font-size:clamp(26px,2.45vw,35px);margin:0 0 9px;line-height:1.13}
+#welcome .studio-banner p{max-width:440px}
+#heroSpeak{margin-top:14px;font-size:15px;min-height:44px;padding:10px 16px}
+.craft-banner{padding:8px}
+#studioArt{width:min(96%,clamp(190px,27vh,255px))}
+#welcome .studio-tasks{margin:18px 0;gap:18px}
+.studio-task .feature-photo{height:clamp(112px,18vh,190px)}
+.studio-tasks .studio-task button{min-height:0;padding:16px 40px 4px 20px;line-height:1.24;font-size:clamp(18px,1.6vw,22px)}
+.studio-task .task-note{position:static;display:block;padding:0 36px 18px 20px;font-size:14px}
+.studio-task .task-arrow{bottom:22px;top:auto}
+@media(max-width:960px){
+ .language-start>span{display:none}
+ .site-header{gap:10px;padding:10px 16px}
+ .site-header #accountTools{gap:9px}
+ #accountTools button{font-size:13px}
+}
+@media(max-width:760px){
+ .site-header{flex-wrap:wrap;gap:4px 8px;padding:10px 14px 8px}
+ .site-header #accountTools{order:5;flex-basis:100%;justify-content:flex-end}
+ .site-header #playOpening{margin:0}
+ #accountTools button{min-height:34px}
+ #startLanguage{width:104px;padding-inline:6px;font-size:15px}
+ .site-header .nav-back{padding:6px 9px}
+ .nav-back span:last-child{display:none}
+ .studio-heading{display:flex;gap:10px;flex-wrap:wrap}
+ .studio-heading .guidance-toolbar{max-width:100%;flex:1 1 auto;justify-content:flex-start}
+ .studio-heading #taskTitle{font-size:29px}
+ #welcome .studio-banner>div:first-child{padding:20px 0 20px 16px}
+ #welcome .studio-banner h2{font-size:24px;line-height:1.22}
+ #welcome .studio-banner p{font-size:14px}
+ #heroSpeak{font-size:14px;gap:6px;padding:9px}
+ #heroSpeak span:last-child{display:none}
+ #welcome .studio-tasks{grid-template-columns:1fr;gap:12px}
+ .studio-tasks .studio-task{display:grid;grid-template-columns:30% 1fr;grid-template-rows:1fr 1fr;min-height:120px}
+ .studio-task .feature-photo{height:100%;min-height:120px;grid-row:1/3;grid-column:1}
+ .studio-task .feature-photo img{position:absolute;inset:0}
+ .studio-tasks .studio-task button{grid-area:1/2;align-self:end;padding:14px 29px 4px 14px}
+ .studio-task .task-note{grid-area:2/2;padding:0 26px 13px 14px}
+ .studio-task::after{left:calc(30% + 14px)}
+}
+@media(max-width:375px){
+ .site-header .wordmark{font-size:16px}
+ .site-header{gap:4px;padding-inline:8px}
+ .site-header .brand{gap:4px}
+ #startLanguage{width:90px}
+}
+#saathiFloat{
+ position:fixed;z-index:20;right:max(18px,env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));
+ width:64px;height:64px;min-height:0;display:grid;place-items:center;padding:0;border-radius:50%;
+ background:radial-gradient(circle at 30% 18%,#c46742,#923b24);border:2px solid #fff5df;
+ color:#fff9eb;box-shadow:0 4px 16px #552c2140,0 0 0 1px #ae694b;cursor:pointer;
+}
+#saathiFloat[hidden]{display:none}
+#saathiFloat:focus-visible{outline:3px solid #42291d;outline-offset:5px}
+#saathiFloat .saathi-flower{width:39px;height:39px;margin-top:4px}
+#saathiFloat span{display:grid;place-items:center}
+button#saathiFloat span{position:absolute;bottom:-2px;right:-4px;color:#492e22;background:#fff4df;width:26px;height:26px;border-radius:50%;box-shadow:0 1px 4px #62301555}
+button#saathiFloat span svg{width:17px;height:17px}
+#saathiFloat:is([data-action=stop],[data-action=send]) span svg{display:none}
+#saathiFloat:is([data-action=stop],[data-action=send]) span:after{content:'';width:10px;height:10px;border-radius:2px;background:currentColor}
+body[data-flower-state=listening] #saathiFloat{background:#526844}
+body[data-flower-state=thinking] #saathiFloat{background:#875322}
+a#saathiFloat svg{width:30px;height:30px;animation:voice-breathe 3s ease-in-out infinite}
+@keyframes voice-breathe{50%{transform:scale(1.12)}}
+@media(prefers-reduced-motion:reduce){a#saathiFloat svg{animation:none}}
+body:has(#listingPage:not([hidden])) #saathiFloat{bottom:calc(105px + env(safe-area-inset-bottom))}
+@media(max-width:1320px){
+ #saathiFloat{width:54px;height:54px;right:14px}
+ #saathiFloat .saathi-flower{width:32px;height:32px}
+ body:has(#conversation:not([hidden])) #saathiFloat{bottom:calc(100px + env(safe-area-inset-bottom))}
+ body:has(#saathiFloat){padding-bottom:84px}
+}
+body[data-provider] header{flex-wrap:wrap;gap:12px}
+body[data-provider] .note{color:#534537;font-size:15px}
+html:has(.site-header){scroll-padding-top:112px}
+.studio-task .task-icon{display:none}
+.guidance-toolbar #guidanceStatus{white-space:normal;overflow-wrap:anywhere}
+#accountGate .auth-topline #accountHear{max-width:none;font-size:14px;padding:8px 14px;color:#533b2e}
+#accountGate .auth-topline{justify-content:flex-end;padding-bottom:0;border:0}
+#accountGate :is(#accountAuthHint,.auth-footer span,.consent,.note),.auth-methods button:not([aria-pressed=true]),.conversation .quick button:not(:hover),#accessGate p,.craft-origin{color:#594638}
+#accountGate .auth-footer span,#accountGate .note{font-size:14px}
+#accountGate label:not(.consent):not(.auth-topline label){font-size:14px;color:#503929}
+@media(min-width:1100px) and (max-width:1320px){
+ body:has(#welcome:not([hidden])) .layout{padding-inline:76px}
+}
+@media(max-width:760px){
+ .guidance-toolbar #guidanceStatus{max-width:100%}
+ #welcome .studio-banner{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+ .studio-banner h2{overflow-wrap:anywhere}
+ #welcome .studio-banner>div:first-child{min-width:0}
+ #heroSpeak{max-width:100%}
+ #heroSpeak svg{flex:none}
+ .studio-heading #taskIntro{font-size:15px}
+}
+/* Dock the floating control in the header on phones, clear of the form and keyboard. */
+@media(max-width:760px){
+ .site-header{padding-right:72px}
+ .site-header #accountTools{justify-content:flex-start}
+ button#saathiFloat{top:9px;right:14px;bottom:auto;width:44px;height:44px}
+ button#saathiFloat .saathi-flower{width:27px;height:27px}
+ button#saathiFloat span{height:20px;width:20px}
+ button#saathiFloat span svg{width:14px;height:14px}
+}
+@media(max-width:414px){
+ .site-header:has(#navBack:not([hidden])) .wordmark,body.account-pending .wordmark{display:none}
+ .site-header{padding-left:10px;gap:4px 6px}
+}
+@media(max-width:355px){
+ .site-header .wordmark{display:none}
+ .site-header{padding-right:63px;gap:4px}
+}
+
+/* Shared textile details. Each stamp carries its own ink opacity so content
+   and focus rings stay fully opaque. The petal repeats around the same seed. */
+:root{
+ --kantha:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 84 6'%3E%3Cg stroke-linecap='round' fill='none' stroke-width='1.3'%3E%3Cpath stroke='%23a25236' stroke-opacity='.35' d='M2 2l7 .3m5 0 8-.5m5 0 6 .2m6 .2 9-.3m5 .2 7 .2m6-.3 6-.2m5 .3 5 .2'/%3E%3Cpath stroke='%23bd8a3e' stroke-opacity='.29' d='M0 5h4m6-.1 8-.2m6 .1 7 .2m5 0 7-.2m6 .1 6-.1m5 .2h9m6-.2 6 .1'/%3E%3C/g%3E%3C/svg%3E");
+ --rangoli:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' viewBox='-51 -51 102 102'%3E%3Cdefs%3E%3Cg id='leaf'%3E%3Cpath d='M0-10Q-17-24 0-38Q17-24 0-10Z' stroke='%239c462e' stroke-width='1.7' fill='%23c76440' fill-opacity='.21'/%3E%3Cpath d='M0-15Q-7-24 0-30Q7-24 0-15' fill='%23a54b30'/%3E%3Ccircle cy='-43' r='2.3' fill='%23be7825'/%3E%3Cpath transform='rotate(22.5)' fill='%2368765b' d='M0-20Q-8-30 0-46Q8-30 0-20'/%3E%3C/g%3E%3Cg id='pair'%3E%3Cuse xlink:href='%23leaf'/%3E%3Cuse xlink:href='%23leaf' transform='rotate(45)'/%3E%3C/g%3E%3C/defs%3E%3Cuse xlink:href='%23pair'/%3E%3Cuse xlink:href='%23pair' transform='rotate(90)'/%3E%3Cuse xlink:href='%23pair' transform='rotate(180)'/%3E%3Cuse xlink:href='%23pair' transform='rotate(270)'/%3E%3Ccircle r='48' fill='none' stroke='%23ad6137' stroke-dasharray='2 4' stroke-width='1.5'/%3E%3Ccircle r='9' fill='none' stroke='%23b27832' stroke-width='2'/%3E%3Ccircle r='5' fill='%23a1462e'/%3E%3C/svg%3E");
+ --buti:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' viewBox='0 0 108 124'%3E%3Cg id='bud' transform='translate(27 22)'%3E%3Cpath d='M0 16Q-4 9 0 1M-1 12Q-7 11-10 7M-1 14Q6 13 10 7' fill='none' stroke='%2362724a' stroke-width='1.2'/%3E%3Cpath fill='%2362724a' d='M-4 10Q-12 12-14 3Q-6 3-4 10M3 12Q6 3 14 4Q12 12 3 12'/%3E%3Cpath fill='%23b14e30' d='M0 1Q-11 2-10-7Q-4-7 0 1M1 1Q4-7 10-7Q11 1 1 1M0-2Q-7-9 0-14Q7-9 0-2'/%3E%3Cpath fill='%23c5882e' d='M-6 0Q0 8 6 0Q0 11-6 0'/%3E%3C/g%3E%3Cuse xlink:href='%23bud' x='54' y='62'/%3E%3Cpath fill='%23be8127' d='M81 20l3 4-3 4-3-4M27 82l3 4-3 4-3-4'/%3E%3C/svg%3E");
+}
+@font-face{font-family:Fraunces;src:url('/assets/fonts/fraunces.woff2') format('woff2');font-weight:400 700;font-display:swap}
+body:has(#shopMain),body[data-provider]{background:#fbf5eb;color:#4b3028;--accent:#98462e;--nav:#fff9ef}
+/* Print only in the outer margins, fading to clear at the reading column. */
+@media(min-width:1000px){
+ body{isolation:isolate}
+ body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;
+  background:var(--buti) left top / 100px 115px repeat;opacity:.105;
+  mask-image:linear-gradient(to right,#000,transparent min(14vw,195px),transparent calc(100% - min(14vw,195px)),#000)
+ }
+}
+/* Fine, irregular running stitch in the space already reserved for separators. */
+:is(.auth-footer,.journey-footer,.studio-start,.market-related,.product-description,.product-quantity,.site-footer){
+ border-top-color:transparent;
+ background-image:var(--kantha);background-size:84px 6px;background-repeat:repeat-x;background-position:center top
+}
+:is(.site-header,.shop-header,body[data-provider]>header,.shop-results-head,.photo-coach,.conversation-head){
+ border-bottom-color:transparent;
+ background-image:var(--kantha);background-size:84px 6px;background-position:center bottom;background-repeat:repeat-x
+}
+.site-header{background-image:var(--kantha),var(--grain);background-size:84px 6px,auto;background-position:center bottom,0 0;background-repeat:repeat-x,repeat}
+:is(#accountGate,#accessGate,.product-journey,.market-buy-box,.product-price-card,.shop-hero,main.studio,.catalog-heading,.language-panel){
+ position:relative;isolation:isolate
+}
+/* Keep each partial rosette behind its panel's contents. */
+:is(#accountGate,#accessGate,.craft-banner,.product-journey,.market-buy-box,.product-price-card,.shop-hero,main.studio,.catalog-heading,.language-panel,#sidebar)::before{
+ content:'';position:absolute;pointer-events:none;z-index:-1;inset:0;border-radius:inherit;
+ background:var(--rangoli) right -62px top -67px / 182px 182px no-repeat;opacity:.135
+}
+:is(#accountGate,.language-panel,main.studio)::before{background-position:left -65px top -65px}
+:is(.craft-banner,.shop-hero)::before{
+ background:var(--rangoli) right -80px top -94px / 255px 255px no-repeat,
+            var(--rangoli) left -40px bottom -66px / 150px 150px no-repeat;
+ opacity:.15
+}
+/* Keep the hand-painted illustration blended with the paper behind it. */
+.craft-banner{position:relative}
+.craft-banner::before{z-index:0}
+#sidebar{isolation:isolate;contain:layout}
+#sidebar::before{background-size:135px 135px;background-position:left -64px bottom -66px;opacity:.1}
+.journey-footer p,.conversation .conversation-head #modeLabel{color:#655440}
+.conversation[data-task=records] .conversation-head,.catalog-heading{
+ background-image:var(--kantha),var(--buti);
+ background-size:84px 6px,90px 104px;background-position:center bottom,center 5px;
+ background-repeat:repeat-x,repeat;background-blend-mode:normal,soft-light;background-color:#faf1e3
+}
+.catalog-heading{padding:18px 22px;border-radius:12px}
+.shop-nav{background:#f2e8d8}
+.shop-hero{background:linear-gradient(110deg,#f5e7d4,#f9f2e8 65%,#eee8d9);color:#4b3028}
+.shop-hero-gallery::before{background:radial-gradient(ellipse,#d4a25329,transparent 65%)}
+.shop-logo,.shop-hero h1,.shop-results-head h1,.market-information h1,.studio h1{color:#4b3028}
+:is(.shop-hero,.shop-results-head,.market-information,body[data-provider] .studio) h1{font-family:Fraunces,Georgia,serif;font-weight:500}
+.shop-hero p,.shop-results-head p,.shop-card .shop-category,.market-buy-box>p,.shop-nav a,.shop-nav .shop-return{color:#604937}
+.shop-hero-copy>a,.shop-search button,.market-buy-box .market-primary,body[data-provider] #enhanceBtn{background:#98462e;color:#fffaf2}
+.shop-footer{background:#4b3028;color:#f5eadb}
+.shop-card,.market-buy-box,body[data-provider] .studio{background-color:#fffbf3;border-color:#e4d2bc}
+.shop-nav a[aria-current=page],.shop-filters a.active,.shop-hero-copy>span,.shop-view{color:#873d27}
+.shop-filters a.active{border-color:#b86143}
+body:has(.site-header)::after{opacity:.28}
+@media(max-width:760px){
+ :is(.craft-banner,.shop-hero)::before{background:var(--rangoli) right -49px top -49px / 135px 135px no-repeat}
+ :is(#accountGate,.product-journey,.catalog-heading,#sidebar,.language-panel)::before{background-size:132px 132px;opacity:.095}
+}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.motion-still) :is(#accountGate,#accessGate,.craft-banner,.product-journey,.market-buy-box,.product-price-card,.shop-hero,main.studio,.catalog-heading,.language-panel,#sidebar)::before{
+  animation:print-arrive .65s ease-out both
+ }
+}
+@keyframes print-arrive{from{opacity:0;translate:0 5px}}
+@media(forced-colors:active){body::before{display:none}}
+.studio-packaging{width:100%;min-height:46px;margin:0 0 14px;padding:12px 20px;border:1px solid #c9ad8b;border-radius:10px;background:#f8efde;color:#643924;font-size:15px;font-weight:600;text-align:left}
+.studio-packaging::after{content:'↗';float:right}
+.studio-packaging:hover{background:#f2dfc4}
+.studio-heading{justify-content:flex-start;gap:12px}
+.studio-heading>div:first-child{flex:1 1 auto;min-width:0}
+.studio-heading .guidance-toolbar{flex:0 0 auto;max-width:none;justify-content:flex-start}
+@media(max-width:760px){.studio-heading>div:first-child{flex:1 1 100%}.studio-heading #openOrders,.studio-heading .guidance-toolbar{flex:0 0 auto;margin:0;max-width:100%}}
+.layout:has(#sidebar[hidden]) #conversation:not([hidden]){grid-column:1/-1;width:min(100%,920px);justify-self:center}
+#sidebar{align-self:start;padding:clamp(14px,2vw,24px)}
+#sidebar #details:empty{display:none}
+#sidebar #step{margin:8px 0 12px}
+#sidebar #details:not(:empty){margin-bottom:12px}
+#sidebar #benchArt{width:min(100%,130px);margin:12px auto}
+#sidebar .note{margin:10px 0 0}

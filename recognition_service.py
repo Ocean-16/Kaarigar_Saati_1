@@ -98,3 +98,52 @@ def transcribe(encoded,language,*,purpose='code'):
 
 def transcribe_message(encoded,language):
     return transcribe(encoded,language,purpose='message')
+
+
+def language_name(text):
+    """Accept one unambiguous language name, never return a transcript."""
+    import re
+    names = {
+        'en-IN': {'english', 'angrezi', 'angreji', 'inglish'},
+        'hi-IN': {'hindi', 'hindee'},
+        'as-IN': {'assamese', 'asamese', 'assam', 'axomiya', 'asomiya', 'ahomiya', 'oxomiya'},
+        'te-IN': {'telugu', 'telegu', 'telgu', 'telagoo'},
+        'bn-IN': {'bengali','bangla'}, 'brx-IN': {'bodo','boro'}, 'doi-IN': {'dogri'},
+        'gu-IN': {'gujarati'}, 'kn-IN': {'kannada'}, 'ks-IN': {'kashmiri'},
+        'kok-IN': {'konkani'}, 'mai-IN': {'maithili'}, 'ml-IN': {'malayalam'},
+        'mni-IN': {'manipuri','meitei'}, 'mr-IN': {'marathi'}, 'ne-IN': {'nepali'},
+        'or-IN': {'odia','oriya'}, 'pa-IN': {'punjabi','panjabi'}, 'sa-IN': {'sanskrit'},
+        'sat-IN': {'santali','santhali'}, 'sd-IN': {'sindhi'}, 'ta-IN': {'tamil'}, 'ur-IN': {'urdu'},
+
+    }
+    words = set(re.findall('[a-z]+', text.lower()))
+    found = [code for code, aliases in names.items() if words & aliases]
+    if len(found) == 1 and not words.intersection({'not','no','never','instead'}):
+        return found[0]
+    return None
+
+
+def spoken_language(encoded):
+    """One short, local language choice, independent of account and chat state."""
+    import numpy as np
+    import torch
+    from speaker_service import decode
+    from voice_research.audio import resample_audio
+    from voice_research.authenticity.models import SileroVAD
+    if not LOCK.acquire(blocking=False):
+        raise RuntimeError('Recognizer busy')
+    try:
+        samples, rate = decode(encoded, min_seconds=.2)
+        if len(samples) > 8 * rate or np.max(np.abs(samples)) < .003:
+            return None
+        samples = resample_audio(samples, rate, 16000)
+        if (SileroVAD().analyze(samples,16000).speech_duration_seconds or 0) < .16:
+            return None
+        torch.set_num_threads(4)
+        result = whisper_model('base.en').transcribe(
+            samples, language='en', fp16=False, temperature=0,
+            initial_prompt='English, Hindi, Assamese, Telugu, Bengali, Bodo, Dogri, Gujarati, Kannada, Kashmiri, Konkani, Maithili, Malayalam, Manipuri, Marathi, Nepali, Odia, Punjabi, Sanskrit, Santali, Sindhi, Tamil, Urdu.',
+            condition_on_previous_text=False, verbose=None)
+        return language_name(result.get('text', ''))
+    finally:
+        LOCK.release()

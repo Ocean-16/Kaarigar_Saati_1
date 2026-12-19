@@ -1,0 +1,216 @@
+'use strict';
+(()=>{
+ const $=id=>document.getElementById(id);
+ const dialog=$('ordersDialog'), stages=['New','Packed','Dispatched','Delivered'];
+ const packs={
+  'en-IN':{
+   title:'Orders & Dispatch',hear:'Hear orders',stop:'Stop reading',empty:'There are no orders yet.',market:'Open marketplace',payment:'Payment',paid:'Paid (simulated)',cod:'Cash on delivery (simulated)',address:'Deliver to',quantity:'Quantity',tracking:'Simulated tracking',label:'Download label',print:'Print label',pack:'How to pack',voice:'Say status',next:['Mark packed','Mark dispatched','Mark delivered'],stages:['New','Packed','Dispatched','Delivered'],new:'New orders',pending:'Pending',complete:'Delivered',notice:n=>n+' new order'+(n===1?'':'s')+' received',overview:(n,p)=>'You have '+n+' new orders and '+p+' pending orders in total.',item:(qty,product,status)=>qty+' of '+product+'. Current status: '+status+'.',packIntro:(qty,product)=>'Pack '+qty+' of '+product+'. Check the delivery address shown on the order. Print its shipping label and attach it securely.',unknown:'this product',receiver:'the customer shown here',commands:'Say packed, dispatched or delivered.',saved:'Order updated',failed:'Please say packed, dispatched or delivered.',count:n=>String(n)
+  },
+  'hi-IN':{
+   title:'ऑर्डर और डिलीवरी',hear:'ऑर्डर सुनें',stop:'सुनाना रोकें',empty:'अभी कोई ऑर्डर नहीं है।',market:'बाज़ार खोलें',payment:'भुगतान',paid:'भुगतान हुआ (नमूना)',cod:'डिलीवरी पर भुगतान (नमूना)',address:'यहाँ भेजें',quantity:'मात्रा',tracking:'नमूना ट्रैकिंग',label:'लेबल डाउनलोड करें',print:'लेबल प्रिंट करें',pack:'पैक कैसे करें',voice:'स्थिति बोलें',next:['पैक हो गया','भेज दिया','पहुँच गया'],stages:['नया','पैक हो गया','भेज दिया','पहुँच गया'],new:'नए ऑर्डर',pending:'बाकी',complete:'पहुँच गए',notice:n=>n+' नए ऑर्डर आए',overview:(n,p)=>'आपके '+n+' नए ऑर्डर हैं और कुल '+p+' ऑर्डर बाकी हैं।',item:(qty,product,status)=>qty+' '+product+' का ऑर्डर है। अभी स्थिति है '+status+'।',packIntro:(qty,product)=>qty+' '+product+' को पैक करें। स्क्रीन पर पता देखें। शिपिंग लेबल छापकर डिब्बे पर लगाएँ।',unknown:'यह सामान',receiver:'दिखाए गए ग्राहक',commands:'पैक हो गया, भेज दिया या पहुँच गया बोलें।',saved:'ऑर्डर अपडेट हुआ',failed:'पैक हो गया, भेज दिया या पहुँच गया बोलें।',count:n=>String(n)
+  },
+  'as-IN':{
+   title:'অৰ্ডাৰ আৰু প্ৰেৰণ',hear:'অৰ্ডাৰ শুনক',stop:'কোৱা বন্ধ কৰক',empty:'এতিয়াও অৰ্ডাৰ নাই।',market:'বজাৰ খোলক',payment:'ধন পৰিশোধ',paid:'পৰিশোধ কৰা হৈছে (নমুনা)',cod:'ডেলিভাৰীৰ সময়ত পৰিশোধ',address:'ইয়ালৈ পঠাওক',quantity:'পৰিমাণ',tracking:'নমুনা অনুসৰণ',label:'লেবেল ডাউনলোড কৰক',print:'লেবেল ছপা কৰক',pack:'কেনেকৈ পেক কৰিব',voice:'অৱস্থা কওক',next:['পেক কৰা হল','পঠোৱা হল','পালে'],stages:['নতুন','পেক কৰা হল','পঠোৱা হল','পালে'],new:'নতুন অৰ্ডাৰ',pending:'বাকী',complete:'পালে',notice:n=>n+' টা নতুন অৰ্ডাৰ আহিল',overview:(n,p)=>'আপোনাৰ '+n+'টা নতুন অৰ্ডাৰ আৰু মুঠ '+p+'টা অৰ্ডাৰ বাকী আছে।',item:(qty,product,status)=>qty+'টা '+product+'। অৱস্থা '+status+'।',packIntro:(qty,product)=>qty+'টা '+product+' পেক কৰক। দেখুওৱা ঠিকনা পৰীক্ষা কৰি লেবেল ছপা কৰি বাকচত লগাওক।',unknown:'এই সামগ্ৰী',receiver:'দেখুওৱা গ্ৰাহক',commands:'পেক কৰা হল, পঠোৱা হল বা পালে বুলি কওক।',saved:'অৰ্ডাৰ সলনি হল',failed:'পেক কৰা হল, পঠোৱা হল বা পালে বুলি কওক।',count:n=>window.bookData.assameseNumber(n)
+  },
+  'te-IN':{
+   title:'ఆర్డర్లు, పంపిణీ',hear:'ఆర్డర్లు వినండి',stop:'చెప్పడం ఆపండి',empty:'ఇంకా ఆర్డర్లు లేవు.',market:'మార్కెట్ తెరవండి',payment:'చెల్లింపు',paid:'చెల్లించారు (నమూనా)',cod:'డెలివరీ సమయంలో చెల్లింపు',address:'చేరవేయాల్సిన చిరునామా',quantity:'పరిమాణం',tracking:'నమూనా ట్రాకింగ్',label:'లేబుల్ డౌన్‌లోడ్',print:'లేబుల్ ప్రింట్',pack:'ఎలా ప్యాక్ చేయాలి',voice:'స్థితి చెప్పండి',next:['ప్యాక్ అయింది','పంపించాను','చేరింది'],stages:['కొత్తది','ప్యాక్ అయింది','పంపించారు','చేరింది'],new:'కొత్త ఆర్డర్లు',pending:'మిగిలినవి',complete:'చేరినవి',notice:n=>n+' కొత్త ఆర్డర్లు వచ్చాయి',overview:(n,p)=>'మీకు '+n+' కొత్త ఆర్డర్లు, మొత్తం '+p+' ఆర్డర్లు మిగిలి ఉన్నాయి.',item:(qty,product,status)=>qty+' '+product+' ఆర్డర్. ప్రస్తుతం '+status+'.',packIntro:(qty,product)=>qty+' '+product+' ను ప్యాక్ చేయండి. తెరపై చిరునామా చూడండి. లేబుల్ ముద్రించి పెట్టెపై అతికించండి.',unknown:'ఈ వస్తువు',receiver:'చూపిన కస్టమర్',commands:'ప్యాక్ అయింది, పంపించాను లేదా చేరింది అని చెప్పండి.',saved:'ఆర్డర్ నవీకరించబడింది',failed:'ప్యాక్ అయింది, పంపించాను లేదా చేరింది అని చెప్పండి.',count:n=>String(n)
+  }
+ };
+ const options={
+  'en-IN':['Practice order','Choose How to pack to see illustrated packaging, protective materials and nearby suppliers.','Download the shipping label or choose Print label. Check the address and attach it to the box.','Update the order with Mark packed, Mark dispatched, or Mark delivered. Use Say status to speak the next step. Tracking appears after dispatch.','Packaging help'],
+  'hi-IN':['अभ्यास ऑर्डर','पैक कैसे करें चुनकर तस्वीरों में पैकिंग, सुरक्षा सामग्री और पास की दुकानें देखें।','लेबल डाउनलोड करें या प्रिंट करें। पता देखकर डिब्बे पर लगाएँ।','पैक हो गया, भेज दिया या पहुँच गया चुनें। स्थिति बोलें दबाकर अगला कदम बोल सकते हैं। भेजने के बाद ट्रैकिंग दिखेगी।','पैकिंग की मदद'],
+  'as-IN':['অনুশীলনৰ অৰ্ডাৰ','কেনেকৈ পেক কৰিব বাছি ছবি, সুৰক্ষাৰ সামগ্ৰী আৰু ওচৰৰ দোকান চাওক।','লেবেল ডাউনলোড বা ছপা কৰক। ঠিকনা চাই বাকচত লগাওক।','পেক কৰা হল, পঠোৱা হল বা পালে বাছক। অৱস্থা কওক টিপি আগৰ পদক্ষেপ কওক। পঠোৱাৰ পাছত অনুসৰণ দেখা যাব।','পেকিং সহায়'],
+  'te-IN':['అభ్యాస ఆర్డర్','ఎలా ప్యాక్ చేయాలి ఎంచుకొని చిత్రాలు, రక్షణ పదార్థాలు, దగ్గరి దుకాణాలు చూడండి.','షిప్పింగ్ లేబుల్ డౌన్‌లోడ్ లేదా ప్రింట్ చేయండి. చిరునామా చూసి పెట్టెపై అతికించండి.','ప్యాక్ అయింది, పంపించాను లేదా చేరింది ఎంచుకోండి. స్థితి చెప్పండి నొక్కి తదుపరి దశ చెప్పండి. పంపిన తర్వాత ట్రాకింగ్ కనిపిస్తుంది.','ప్యాకింగ్ సహాయం']
+ };
+ const words=()=>packs[selected()]||packs['en-IN'];
+ const helpWords=()=>options[selected()]||options['en-IN'];
+ let orders=[],known=null,reading=false,run=0,recordId=null,packId=null,writing=false,loading=false,noticeTimer,refreshVersion=0,packingSegments=[];
+ const make=(tag,cls,txt)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(txt!==undefined)el.textContent=txt;return el};
+ const button=(label,action,cls='')=>{const el=make('button',cls,label);el.type='button';el.onclick=action;return el};
+ const counts=()=>[orders.filter(o=>o.status==='New').length,orders.filter(o=>o.status!=='Delivered').length,orders.filter(o=>o.status==='Delivered').length];
+ const title=o=>o.product.names?.[selected()]||o.product.name;
+ // The local Assamese model cannot read arbitrary Latin product names or addresses.
+ const speakable=(text,fallback)=>selected()==='as-IN'&&!/^[\u0980-\u09ff\s.,।]+$/.test(text)?fallback:text;
+ function control(){
+  $('ordersHear').textContent=words()[reading?'stop':'hear'];
+  $('ordersHear').setAttribute('aria-pressed',String(reading));
+ }
+ function stop(){run++;if(reading)window.saatiStopGuidance?.();reading=false;control()}
+ async function narrate(segments,returnToTop=false){
+  stop();pauseVoice();reading=true;control();
+  const version=++run;
+  try{await window.saatiOrderGuide?.(segments,selected())}
+  finally{if(version===run){reading=false;control();if(returnToTop&&dialog.open)dialog.scrollTop=0}}
+ }
+ function summary(){
+  if(!dialog.open)return;
+  dialog.scrollTop=0;
+  const w=words(),[n,p]=counts();
+  const segments=[[w.overview(w.count(n),w.count(p)),'orderOverview']];
+  const first=orders.find(o=>o.status!=='Delivered')||orders[0],help=helpWords();
+  if(first){
+   segments.push([help[1],'orderPack-'+first.id],[help[2],'orderLabel-'+first.id],[help[3],'orderActions-'+first.id]);
+  }
+  for(const o of orders.slice(0,8)){
+   const status=w.stages[stages.indexOf(o.status)];
+   segments.push([w.item(w.count(o.quantity),speakable(title(o),w.unknown),status),'order-'+o.id]);
+  }
+  narrate(segments,true);
+ }
+ function updateBadge(){
+  const n=orders.filter(o=>o.status==='New'&&!o.practice).length;
+  $('openOrders').querySelector('span').textContent=words().title;
+  $('ordersTitle').textContent=words().title;
+  $('ordersPackaging').textContent=helpWords()[4];
+  $('orderBadge').hidden=!n;$('orderBadge').textContent=n?String(n):'';
+  control();
+ }
+ function labelLink(o,print=false){
+  const el=make('a','order-link',words()[print?'print':'label']);
+  el.href='/orders/'+o.id+'/label';
+  if(print){el.target='_blank';el.rel='noopener'}else el.download=o.code+'-label.html';
+  return el;
+ }
+ function details(o){
+  const w=words(),card=make('article','order-card');card.id='order-'+o.id;
+  const head=make('div','order-product');
+  const img=make('img','order-photo');img.src=o.product.image||'/assets/sample-box.jpg';img.alt=title(o);
+  const description=make('div','order-product-copy');
+  description.append(make('small','order-code',o.code+(o.practice?' · '+helpWords()[0]:'')),make('h3','',title(o)),make('strong','',w.quantity+' · '+o.quantity+' · ₹'+(o.product.price_paise*o.quantity/100).toLocaleString('en-IN',{maximumFractionDigits:2})));
+  head.append(img,description,make('span','order-chip status-'+o.status.toLowerCase(),w.stages[stages.indexOf(o.status)]));
+  card.append(head);
+  const delivery=make('div','order-delivery');delivery.id='orderAddress-'+o.id;
+  delivery.append(make('strong','',w.address+' · '+o.customer),make('p','order-address',o.address));
+  const pay=make('div','order-payment');pay.append(make('small','',w.payment),make('strong','',w[o.payment==='paid'?'paid':'cod']));
+  card.append(delivery,pay);
+  const timeline=make('ol','order-timeline');
+  stages.forEach((s,i)=>{
+   const step=make('li',i<=stages.indexOf(o.status)?'done':'',w.stages[i]);
+   if(s===o.status)step.setAttribute('aria-current','step');
+   timeline.append(step);
+  });
+  card.append(timeline);
+  if(o.tracking)card.append(make('p','order-tracking',w.tracking+' · '+o.tracking));
+  const actions=make('div','order-actions');actions.id='orderActions-'+o.id;
+  const packButton=button(w.pack,()=>showPacking(o),'subtle');packButton.id='orderPack-'+o.id;
+  const label=labelLink(o);label.id='orderLabel-'+o.id;
+  actions.append(packButton,label,labelLink(o,true));
+  if(o.status!=='Delivered'){
+   const next=stages.indexOf(o.status)+1;
+   actions.append(button(w.next[next-1],()=>change(o,stages[next]),'order-primary'));
+   const mic=button(w.voice,()=>voice(o),'order-mic');mic.id='orderMic-'+o.id;actions.append(mic);
+  }
+  card.append(actions);
+  if(packId===o.id){
+   const panel=make('div','order-packing-panel');
+   const pieces=make('p','',w.packIntro(w.count(o.quantity),speakable(title(o),w.unknown)));
+   panel.append(pieces);
+   packingSegments=window.saatiPacking?.orderAdvice(o,panel,selected())||[];
+   card.append(panel);
+  }
+  return card;
+ }
+ function render(){
+  updateBadge();
+  if(!dialog.open)return;
+  const w=words();
+  $('orderOverview').replaceChildren();
+  counts().forEach((value,i)=>{
+   const tile=make('div','order-count');tile.append(make('strong','',String(value)),make('span','',[w.new,w.pending,w.complete][i]));$('orderOverview').append(tile);
+  });
+  const list=$('ordersList');list.replaceChildren();
+  if(!orders.length){
+   const link=make('a','order-link',w.market+' →');link.href='/marketplace';
+   list.append(make('p','order-empty',w.empty),link);
+  }else for(const o of orders)list.append(details(o));
+ }
+ function notify(n){
+  if(!n)return;
+  const el=$('orderNotice');el.replaceChildren(make('span','',words().notice(n)),button(words().title+' ↗',()=>open()));
+  el.hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>el.hidden=true,14000);
+  if(!document.hidden&&!$('welcome').hidden&&!document.querySelector('dialog[open]')&&
+     !voiceOn&&!speaking&&!recognition&&!busy&&!window.saatiGuidanceActive?.()){
+   const w=words();window.saatiOrderNotice?.([[w.overview(w.count(n),w.count(orders.filter(o=>!o.practice&&o.status!=='Delivered').length)),'openOrders']],selected());
+  }
+ }
+ async function refresh(announce=true,force=false){
+  if(writing||(loading&&!force))return;
+  loading=true;const version=++refreshVersion;
+  try{
+   const result=await call('/api/orders');
+   if(version!==refreshVersion)return;
+   const fresh=[...result.orders,...(result.examples||[])].sort((a,b)=>stages.indexOf(a.status)-stages.indexOf(b.status));
+   const newOrders=result.orders.filter(o=>o.status==='New');
+   const newCount=known===null?newOrders.length:newOrders.filter(o=>!known.has(o.id)).length;
+   const changed=JSON.stringify(orders)!==JSON.stringify(fresh);
+   known=new Set(fresh.map(o=>o.id));orders=fresh;
+   if(changed||force)render();else updateBadge();
+   if(announce&&newCount&&!dialog.open)notify(newCount);
+  }catch(error){if(dialog.open)$('ordersStatus').textContent=error.message}
+  finally{if(version===refreshVersion)loading=false}
+ }
+ async function open(){
+  if(!ready||dialog.open)return;
+  window.saatiStopGuidance?.();pauseVoice();$('orderNotice').hidden=true;
+  packId=null;dialog.showModal();dialog.scrollTop=0;$('ordersStatus').textContent='';await refresh(false,true);
+  if(dialog.open)summary();
+ }
+ function showPacking(o){
+  stop();pauseVoice();
+  packId=packId===o.id?null:o.id;render();
+  if(!packId)return;
+  const w=words();
+  const segments=[[w.packIntro(w.count(o.quantity),speakable(title(o),w.unknown)),'order-'+o.id]];
+  narrate([...segments,...packingSegments]);
+ }
+ async function change(o,status){
+  if(writing)return;
+  stop();pauseVoice();writing=true;refreshVersion++;loading=false;
+  try{
+   const {order}=await call('/api/orders/status',{id:o.id,status});
+   orders=orders.map(row=>row.id===o.id?order:row).sort((a,b)=>stages.indexOf(a.status)-stages.indexOf(b.status));recordId=null;packId=null;render();
+   $('ordersStatus').textContent=words().saved+' ✓ · '+order.code;
+   window.saatiFlower?.bloom();
+   narrate([[words().saved+'. '+words().stages[stages.indexOf(order.status)],'order-'+o.id]]);
+  }catch(error){$('ordersStatus').textContent=error.message}
+  finally{writing=false}
+ }
+ function parseStatus(text){
+  const value=text.trim().toLowerCase().replace(/[.!?।]+$/,'').replace(/[’']/g,'');
+  if(/\bnot\b|\bdon't\b|\bno\b|नहीं|নহয়|కాదు/.test(value))return null;
+  const patterns=[
+   /^(?:mark (?:this order |the order |it )?(?:as )?)?packed$|^पैक (?:हो गया|कर दिया)(?: है)?$|^পেক কৰা হল$|^ప్యాక్ అయింది$/i,
+   /^(?:mark (?:this order |the order |it )?(?:as )?)?(?:dispatched|shipped)$|^भेज दिया(?: है)?$|^পঠোৱা হল$|^పంపించాను$|^పంపించారు$/i,
+   /^(?:mark (?:this order |the order |it )?(?:as )?)?delivered$|^पहुँच गया(?: है)?$|^पहुंच गया(?: है)?$|^পালে$|^చేరింది$/i
+  ];
+  const i=patterns.findIndex(pattern=>pattern.test(value));return i<0?null:stages[i+1];
+ }
+ function voice(o){
+  if(writing)return;
+  if(recordId===o.id&&recognition?.bookCallback){if(!recognition.preparing)submitRecording(recognition);return}
+  stop();pauseVoice();recordId=o.id;voiceOn=true;
+  $('ordersStatus').textContent=words().commands;
+  listen(text=>{
+   recordId=null;
+   const status=parseStatus(text);
+   if(status)change(o,status);else{$('ordersStatus').textContent=words().failed;render()}
+  });
+ }
+ function status(text){
+  if(!dialog.open||!recordId)return;
+  $('ordersStatus').textContent=text||words().commands;
+  const mic=$('orderMic-'+recordId);
+  if(mic){mic.textContent=recognition?.bookCallback?words().stop:words().voice;mic.setAttribute('aria-pressed',String(!!recognition?.bookCallback))}
+ }
+ function close(){stop();pauseVoice();recordId=null;if(dialog.open)dialog.close()}
+ $('openOrders').onclick=open;
+ $('ordersPackaging').onclick=()=>{close();syncLang($('startLanguage').value);selectTaskContext('packaging help');choose('chat');send('packaging help')};$('ordersHear').onclick=()=>reading?stop():summary();$('ordersClose').onclick=close;
+ dialog.oncancel=e=>{e.preventDefault();close()};dialog.onclose=()=>{stop();if(recordId)pauseVoice();recordId=null};
+ $('startLanguage').addEventListener('change',()=>{updateBadge();if(dialog.open){stop();render();summary()}});
+ window.saatiReady.then(()=>{refresh();setInterval(()=>{if(!document.hidden)refresh()},8000)});
+ window.addEventListener('focus',()=>{if(ready)refresh()});
+ window.saatiOrders={status,accept(text){
+  if(/^(?:(?:open|show|check)(?: my)? )?(?:orders|orders and dispatch|pending orders|new orders|dispatch|ऑर्डर|अর্ডাৰ|অৰ্ডাৰ|ఆర్డర్లు)[.!?।]*$/i.test(text.trim())){open();return true}
+  return false;
+ }};
+})();

@@ -40,8 +40,13 @@ for(const locale of ['en-IN','hi-IN','as-IN','te-IN']){
  assert.equal($('journeyHearLabel').textContent,j.words(locale).hear);assert.equal(j.description()[1][1],'journeyStep2');assert.equal(j.description()[1][0],j.words(locale).photoReview);
  $('journeyHear').onclick();
  j.render(s,{...options,busy:true});assert.equal($('journeyHear').disabled,true);j.render(s,options);assert.equal($('journeyHear').disabled,false);
- const paused={...s,conversation_mode:'questions'};j.render(paused,options);assert.equal($('productJourney').dataset.paused,'true');assert.equal($('journeyHint').textContent,j.words(locale).paused);
+ const paused={...s,conversation_mode:'questions'};j.render(paused,options);assert.equal($('productJourney').hidden,true);assert.equal(j.description().length,0);j.render(s,options);assert.equal($('productJourney').hidden,false);
  assert.equal(j.change(s,paused,locale),'');
+ for(const task of ['questions','records','materials']){
+  const outside={...s,active_task:task};j.render(outside,options);assert.equal($('productJourney').hidden,true,task+' does not show the selling journey');assert.equal(j.description().length,0);assert.equal(j.change(s,outside,locale),'');
+ }
+ j.render({...s,active_task:'product'},options);assert.equal($('productJourney').hidden,false,'returning to selling restores the saved steps');assert.equal($('journeyStep0').dataset.status,'done');
+
  assert.equal(j.change(state('chat'),state('collect:name'),locale),j.words(locale).intro);
  assert.equal(j.change(s,state('price',{...p,photo:image}),locale),j.words(locale).progress.replace('{done}',3));
  assert.equal(j.change(state('final_confirm',{...p,photo:image,price:300}),state('price_confirm',{...p,photo:image,price:400}),locale),j.words(locale).review);

@@ -168,6 +168,7 @@ window.saatiAccess = new Promise(resolve => {
       const clip=await response.blob(); if(v!==version)return;
       clearTimeout(timer);
       audioURL=URL.createObjectURL(clip); audio=new Audio(audioURL);
+      window.saatiFlower?.track(audio,clip);
       await new Promise((done,fail)=>{
         cancelSpeech=()=>fail(new DOMException('Cancelled','AbortError'));
         timer=setTimeout(()=>fail(new Error('Audio timed out')),30000);
@@ -209,7 +210,7 @@ window.saatiAccess = new Promise(resolve => {
           try{
             if(!recording)throw new Error('No local recording');
             const assessment=await post('/api/speaker/check',{recording});if(v!==version)return;
-            $('speakerAssessment').textContent='Experimental voice similarity: '+assessment.similarity.toFixed(3)+'. No validated match threshold. Your account PIN provides sign-in.';
+            $('speakerAssessment').textContent='Voice similarity: '+assessment.similarity.toFixed(3)+'. No validated match threshold. Your account PIN provides sign-in.';
           }catch(error){if(v!==version)return;$('speakerAssessment').textContent='Voice comparison was unavailable. Your PIN was verified; no voice match is claimed.';}
         }
         if(v!==version)return;return unlock();
@@ -289,6 +290,10 @@ window.saatiAccess = new Promise(resolve => {
   }
   $('accessSkip').onclick=continueWithPin;
   $('accessVoice').onclick=()=>{if(!continuing)start();};
+  window.saatiAccessGuide=()=>{
+    if(cancelSpeech){stop();render();return;}
+    if(!busy&&!continuing)say(voiceChosen&&current?.code&&!current.locked?prompt():$('accessTitle').textContent+' '+$('accessIntro').textContent);
+  };
   $('accessHear').onclick=()=>{stop();say(prompt());};
   $('accessMic').onclick=listen;
   $('accessRetry').onclick=()=>pending?check():start();
@@ -296,6 +301,7 @@ window.saatiAccess = new Promise(resolve => {
   document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();render(words().waiting);}});
   window.addEventListener('pagehide',stop);
   (window.saatiAccountReady||Promise.resolve()).then(async info=>{
+    if(window.saatiOpeningDone)await window.saatiOpeningDone;
     researchVoice=!!info?.voice_enrolled;voiceDevice=info?.entry_path==='voice_device';
     // Read an existing grant; do not start a challenge, play audio or request a microphone.
     try{const response=await fetch('/api/access');if(!response.ok)throw new Error('Sign in first');current=await response.json();if(current.verified)return unlock();if(info?.entry_path==='voice_experimental'){await post('/api/account/logout',{});window.location.assign('/');return;}if(voiceDevice)return start();render();}

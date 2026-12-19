@@ -2,12 +2,13 @@
 // Detect a pause locally from microphone energy. This never recognizes digits
 // or grants access; the recording is still checked by the existing backend.
 window.saatiWatchSpeechEnd=(stream,onEnd)=>{
+ const meter=window.saatiFlower?.listen();
  const Context=window.AudioContext||window.webkitAudioContext;
- if(!Context)return()=>{};
+ if(!Context)return()=>meter?.stop();
  let context,source,analyser,timer,closed=false;
  const started=Date.now();let lastVoice=started,voiceMs=0,previous=started,noise=.002;
  function stop(){
-  if(closed)return;closed=true;clearTimeout(timer);
+  if(closed)return;closed=true;clearTimeout(timer);meter?.stop();
   try{source?.disconnect();analyser?.disconnect();}catch(_){}
   try{context?.close()?.catch(()=>{});}catch(_){}
  }
@@ -20,11 +21,12 @@ window.saatiWatchSpeechEnd=(stream,onEnd)=>{
     analyser.getFloatTimeDomainData(samples);
     let power=0;for(const value of samples)power+=value*value;
     const rms=Math.sqrt(power/samples.length),now=Date.now(),elapsed=Math.min(100,now-previous);previous=now;
+    meter?.sample(rms);
     // Learn only quiet background; do not calibrate the noise floor to speech.
     if(rms<.008)noise=.95*noise+.05*rms;
     const threshold=Math.max(.008,Math.min(.025,noise*3));
     if(rms>=threshold){voiceMs+=elapsed;lastVoice=now;}
-    if(voiceMs>=300&&now-started>=1600&&now-lastVoice>=1500){stop();onEnd();return;}
+    if(onEnd&&voiceMs>=300&&now-started>=1600&&now-lastVoice>=1500){stop();onEnd();return;}
     timer=setTimeout(sample,60);
    }catch(_){stop();} // Manual Stop and the recording deadline remain available.
   };
