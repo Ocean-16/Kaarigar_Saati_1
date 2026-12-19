@@ -149,8 +149,11 @@
             if (document.body.dataset.hosted && window.speechSynthesis && window.SpeechSynthesisUtterance) {
               const utterance=new SpeechSynthesisUtterance(text);
               utterance.lang=locale;utterance.rate=guidanceRate*.92;
-              const matching=window.speechSynthesis.getVoices().find(v=>v.lang.split(/[-_]/)[0]===locale.split('-')[0]);
-              if(matching)utterance.voice=matching;
+              const voices=window.speechSynthesis.getVoices();
+              const matching=voices.filter(v=>v.lang.split(/[-_]/)[0]===locale.split('-')[0]);
+              const voice=matching.find(v=>/^(Tara|Lekha|Geeta)\b|female/i.test(v.name))||matching.find(v=>v.lang.toLowerCase()===locale.toLowerCase())||matching[0];
+              if(voices.length&&!voice)throw new Error('No matching voice installed');
+              if(voice)utterance.voice=voice;
               await new Promise((resolve,reject)=>{
                 cancelPlayback=()=>{window.speechSynthesis.cancel();reject(new DOMException('Cancelled','AbortError'));};
                 utterance.onstart=()=>{if(version===run){highlight(target);window.saatiFlower?.synth(utterance);}};

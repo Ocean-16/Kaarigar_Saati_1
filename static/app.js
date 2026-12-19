@@ -100,8 +100,8 @@ if($('speechChoice'))$('speechChoice').hidden=!browserRecognizer()||document.bod
 const localOnly=new Set();
 const speechPreference=$('browserSpeech');
 if(speechPreference){
- speechPreference.checked=document.body?.dataset?.hosted==='true';
- try{if(window.localStorage?.getItem('saati-browser-speech')==='off')speechPreference.checked=false;}catch(_){}
+ speechPreference.checked=document.body?.dataset?.hosted==='true'&&document.body?.dataset?.voiceServer!=='true';
+ try{const saved=window.localStorage?.getItem('saati-browser-speech');if(saved==='off')speechPreference.checked=false;else if(saved==='on')speechPreference.checked=true;}catch(_){}
  speechPreference.onchange=()=>{
   localOnly.clear();
   try{window.localStorage?.setItem('saati-browser-speech',speechPreference.checked?'on':'off');}catch(_){}
@@ -113,7 +113,7 @@ function listenInBrowser(Speech,bookCallback){
  function fallback(){
   if(!current())return;
   localOnly.add(r.lang);stopRecognition();
-  if(!recordWords[r.lang]||document.body?.dataset?.hosted)return pauseVoice(recordingWords().unsupported);
+  if(!recordWords[r.lang]||(document.body?.dataset?.hosted&&document.body?.dataset?.voiceServer!=='true'))return pauseVoice(recordingWords().unsupported);
   listen(bookCallback);
  }
  recognition=r;
@@ -151,7 +151,7 @@ async function listen(bookCallback){
  if(!voiceOn||(!bookCallback&&mode!=='voice')||busy||voiceTranscribing||speaking||recognition||document.hidden)return;
  const Speech=browserRecognizer();
  if(Speech&&speechPreference?.checked&&!localOnly.has(selected())){window.saatiStopGuidance?.();return listenInBrowser(Speech,bookCallback);}
- if(document.body?.dataset?.hosted==='true')return pauseVoice(recordingWords().unsupported);
+ if(document.body?.dataset?.hosted==='true'&&document.body?.dataset?.voiceServer!=='true')return pauseVoice(recordingWords().unsupported);
  if(!window.MediaRecorder||!window.navigator?.mediaDevices?.getUserMedia){pauseVoice(recordingWords().unsupported);return;}
  if(!recordWords[selected()]){pauseVoice('Recorded speech supports English, Hindi, Assamese and Telugu. Please choose one of these languages.');return;}
  window.saatiStopGuidance?.();

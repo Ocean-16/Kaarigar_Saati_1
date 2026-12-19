@@ -79,7 +79,9 @@
     mic.disabled=key==='ask'||key==='wait';
     mic.setAttribute('aria-label',key==='listen'?words.stop:words.speak);
   }
+  let browserSpeech;
   function release() {
+    if(browserSpeech){browserSpeech.onresult=browserSpeech.onerror=browserSpeech.onend=null;try{browserSpeech.abort()}catch{}browserSpeech=null;}
     clearTimeout(timer);
     unwatch?.(); unwatch=null;
     if(recorder?.state==='recording') recorder.stop();
@@ -139,7 +141,37 @@
       if(token===version){cancel();status('retry')}
     }
   }
+  function browserLanguage(text){
+    const value=text.normalize('NFKC').toLowerCase().trim().replace(/[.!?।]+$/g,'');
+    const aliases={'en-IN':['english','angrezi','अंग्रेज़ी'],'hi-IN':['hindi','hindee','हिंदी','हिन्दी'],'as-IN':['assamese','asamese','asomiya','assam','অসমীয়া'],'te-IN':['telugu','telegu','telgu','తెలుగు']};
+    for(const [code,name] of Object.entries(allLanguages)){
+      const choices=[name.toLowerCase(),...(aliases[code]||[]),...({'bn-IN':['bengali','bangla'],'kn-IN':['kannada'],'ta-IN':['tamil'],'ml-IN':['malayalam'],'gu-IN':['gujarati'],'mr-IN':['marathi'],'pa-IN':['punjabi'],'ur-IN':['urdu'],'or-IN':['odia','oriya'],'ne-IN':['nepali'],'sa-IN':['sanskrit'],'brx-IN':['bodo'],'doi-IN':['dogri'],'ks-IN':['kashmiri'],'kok-IN':['konkani'],'mai-IN':['maithili'],'mni-IN':['manipuri'],'sat-IN':['santali'],'sd-IN':['sindhi']}[code]||[])];
+      if(choices.some(word=>value===word||value==='i want '+word||value==='in '+word||value===word+' please'))return code;
+    }
+  }
+  function listenInBrowser(){
+    cancel();
+    const token=version,Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!Speech){status('denied');return;}
+    try{
+      const recognition=browserSpeech=new Speech();
+      recognition.lang='en-IN';recognition.continuous=false;recognition.interimResults=false;recognition.maxAlternatives=1;
+      recognition.onresult=event=>{
+        if(token!==version)return;
+        const result=event.results[event.resultIndex||0];
+        if(result.isFinal===false)return;
+        const code=browserLanguage(result[0]?.transcript||'');
+        if(code)choose(code);else{cancel();status('retry');}
+      };
+      recognition.onerror=()=>{if(token===version){cancel();status('denied');}};
+      recognition.onend=()=>{if(token===version){cancel();status('retry');}};
+      recognition.start();status('listen');
+      timer=setTimeout(()=>{if(token===version){try{recognition.stop()}catch{cancel();status('retry');}}},8000);
+    }catch{cancel();status('denied');}
+  }
   async function listen(){
+    if(document.body.dataset.hosted)return listenInBrowser();
+
     cancel();
     const token=version;
     status('ask');
@@ -168,14 +200,14 @@
       audio=new Audio('/assets/ask-all-'+locale.slice(0,2)+'.wav');
       window.saatiFlower?.track(audio);
       audio.volume=.8;
-      audio.onended=()=>{if(token===version){if(document.body.dataset.hosted)status("tap");else listen();}};
+      audio.onended=()=>{if(token===version)listen()};
       audio.onerror=()=>{if(token===version){cancel();status('tap')}};
       await audio.play();
     }catch{
       if(token===version){cancel();status('tap')}
     }
   }
-  mic.onclick=()=>{if(document.body.dataset.hosted){status('denied');return;}return dialog.dataset.phase==='listen'?release():listen();};
+  mic.onclick=()=>{if(dialog.dataset.phase==='listen'){if(browserSpeech)browserSpeech.stop();else release();}else listen();};
   for(const button of dialog.querySelectorAll('[data-locale]'))button.onclick=()=>choose(button.dataset.locale);
   $('skipLanguage').onclick=()=>choose();
   dialog.addEventListener('cancel',e=>{e.preventDefault();choose()});
@@ -194,7 +226,7 @@
     $('skipLanguage').textContent=words.skip;
     status('prompt');
     dialog.showModal();
-    if(document.body.dataset.hosted){mic.hidden=true;$('languagePrivacy').hidden=true;}
+    if(document.body.dataset.hosted){$('languagePrivacy').textContent=({'hi-IN':'ब्राउज़र आवाज़ को ऑनलाइन संसाधित कर सकता है।','as-IN':'ব্ৰাউজাৰে মাত অনলাইনত প্ৰক্ৰিয়া কৰিব পাৰে।','te-IN':'బ్రౌజర్ వాయిస్‌ను ఆన్‌లైన్‌లో ప్రాసెస్ చేయవచ్చు.'})[locale]||'Your browser may process the spoken language name online.';}
     prompt(locale);
   });
 })();

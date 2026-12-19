@@ -181,7 +181,15 @@ window.saatiAccountReady = new Promise(resolve => {
     $('accountTools').hidden=false;resolve({voice_enrolled:who.voice_enrolled,entry_path:who.entry_path});
   }
   function chooseEntry(choice){
-    if(busy||(choice==='voice'&&!voiceAvailable))return;
+    if(busy)return;
+    if(choice==='voice'&&!voiceAvailable){
+      message(({
+        'hi-IN':'आवाज़ से प्रवेश के लिए इस वेबसाइट पर आवाज़ मॉडल चालू करना होगा। अभी पिन से प्रवेश करें।',
+        'as-IN':'এই ৱেবছাইটত মাতেৰে প্ৰৱেশৰ বাবে মাতৰ মডেল চালু কৰিব লাগিব। এতিয়া পিনৰে প্ৰৱেশ কৰক।',
+        'te-IN':'ఈ వెబ్‌సైట్‌లో వాయిస్ సైన్-ఇన్ కోసం వాయిస్ మోడల్‌ను ప్రారంభించాలి. ఇప్పటికి పిన్‌తో ప్రవేశించండి.'
+      })[$('accountLanguage').value]||'Voice sign-in needs the hosted voice service enabled. Please continue with your PIN for now.');
+      return;
+    }
     const fromVoice=entryChoice==='voice'&&choice==='pin';
     const voiceNumber=fromVoice?digits($('voiceAccountNumber').value):'';
     entryChoice=choice;window.saatiStopGuidance?.();window.saatiVoiceLogin?.cancel();
@@ -227,7 +235,8 @@ window.saatiAccountReady = new Promise(resolve => {
   $('accountNumber').value=remembered;setMode(authMode);
   $('accountPin').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();pinAuth(authMode);}};
   $('accountPinConfirm').onkeydown=$('accountPin').onkeydown;
-  $('chooseVoice').hidden=!voiceAvailable;
+  $('chooseVoice').hidden=false;
+  if(!voiceAvailable)$('chooseVoice').title='Voice sign-in requires the hosted voice service';
   if(remembered&&voiceAvailable)chooseEntry('voice');
   window.saatiAccountChecked=fetch('/api/account').then(r=>r.json()).then(info=>{
     if(info.error){

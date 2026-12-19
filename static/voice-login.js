@@ -71,7 +71,29 @@
     player.play().catch(reject);
    });
    if(current===job)message(w().ready);
-  }catch(_){if(current===job&&audioController)message(w().audio_error);}
+  }catch(_){
+   if(current===job&&audioController){
+    const synth=window.speechSynthesis;
+    const voices=synth?.getVoices()||[];
+    const matching=voices.filter(v=>v.lang.split(/[-_]/)[0]===locale().split('-')[0]);
+    if(document.body?.dataset?.hosted&&synth&&window.SpeechSynthesisUtterance&&(!voices.length||matching.length)){
+     clearTimeout(speechTimer);
+     try{
+      await new Promise((resolve,reject)=>{
+       const line=new SpeechSynthesisUtterance(prompt);
+       line.lang=locale();line.rate=.85;
+       const voice=matching.find(v=>/^(Tara|Lekha|Geeta)\b|female/i.test(v.name))||matching[0];
+       if(voice)line.voice=voice;
+       cancelPlayback=()=>{synth.cancel();reject(new DOMException('Cancelled','AbortError'));};
+       line.onend=resolve;line.onerror=reject;
+       speechTimer=setTimeout(()=>{synth.cancel();reject(Error('playback timeout'));},30000);
+       synth.speak(line);
+      });
+      if(current===job)message(w().ready);
+     }catch(_){if(current===job)message(w().audio_error);}
+    }else message(w().audio_error);
+   }
+  }
   finally{if(current===job){cancelPlayback=undefined;stopAudio();busy=false;render();}}
  }
  async function start(){

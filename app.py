@@ -501,8 +501,9 @@ class Handler(BaseHTTPRequestHandler):
         if HOSTED and typ.startswith('text/html'):
             if isinstance(body,bytes): body=body.decode('utf-8')
             body=re.sub(r'<body(?=[\s>])','<body data-hosted="true"',body,count=1)
-        if HOSTED and typ.startswith('text/html') and not HOSTED_VOICE:
-            body=re.sub(r'<body(?=[\s>])','<body data-voice-signin="unavailable"',body,count=1)
+        if HOSTED and typ.startswith('text/html'):
+            capability='data-voice-server="true"' if HOSTED_VOICE else 'data-voice-signin="unavailable"'
+            body=re.sub(r'<body(?=[\s>])','<body '+capability,body,count=1)
         if not HOSTED and sys.platform=='darwin' and typ.startswith('text/html'):
             if isinstance(body,bytes): body=body.decode('utf-8')
             body=re.sub(r'<body(?=[\s>])','<body data-local-telugu="true" data-mac-voice="true"',body,count=1)
@@ -644,8 +645,8 @@ class Handler(BaseHTTPRequestHandler):
         if origin and origin!=accounts.origin(): return self.send(403,{'error':'Please open Saati directly in your browser.'})
         if self.headers.get('Sec-Fetch-Site')=='cross-site': return self.send(403,{'error':'Please open Saati directly.'})
         voice_login=path in {'/api/voice-login/start','/api/voice-login/verify','/api/speaker/enroll','/api/speaker/check'}
-        if HOSTED and (path in {'/api/access/recording','/api/transcribe'} or
-                       (voice_login and not HOSTED_VOICE)):
+        if HOSTED and (path=='/api/access/recording' or
+                       ((voice_login or path=='/api/transcribe') and not HOSTED_VOICE)):
             return self.send(503,{'error':'Voice processing is unavailable on this deployment. Use PIN sign-in. No voice trial was used.'})
         if not self.storage_ready(): return
         self.sid=self.session()
@@ -742,8 +743,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not 0<length<=4096: raise ValueError('Use a short spoken sentence.')
                 body=json.loads(self.rfile.read(length))
                 if not isinstance(body,dict): raise ValueError('Invalid speech request.')
+                text,locale=body.get('text'),body.get('language')
+                if HOSTED and locale in ('en-IN','hi-IN','as-IN','te-IN') and isinstance(text,str) and len(text)<=500:
+                    fingerprint=hashlib.sha256(text.encode()).hexdigest()[:20]
+                    clip=ROOT/'static'/'assets'/f'guide-{locale}-{fingerprint}.mp3'
+                    if clip.is_file():
+                        return self.send(200,clip.read_bytes(),'audio/mpeg')
                 from speech_service import synthesize
-                return self.send(200,synthesize(body.get('text'),body.get('language'),mac=not HOSTED and sys.platform=='darwin'),'audio/wav')
+                return self.send(200,synthesize(text,locale,mac=not HOSTED and sys.platform=='darwin'),'audio/wav')
             except (ValueError,TypeError) as error:
                 return self.send(422,{'error':str(error)})
             except Exception:

@@ -695,9 +695,7 @@ prototype's MMS checkpoints.
 The studio includes the floral handloom introduction, regional artisan artwork,
 a voice-driven language choice on the local server, and the animated Saathi flower.
 English, Hindi, Assamese and Telugu are the supported spoken guidance languages.
-The hosted interface uses browser speech recognition where supported; its
-language picker offers direct selection and spoken guidance uses available
-server audio or device voices.
+The hosted interface accepts spoken language names and conversation input through browser speech recognition where supported, with tap and chat alternatives. Fixed sign-in, studio and photo guidance uses bundled audio in all four languages. Dynamic replies use device voices when server synthesis is unavailable. When the hosted voice model bundle is enabled, conversation recordings can use the server recognizer as well.
 
 The daybook combines sales and expenses with the daily order count, profit and
 target. The dedicated Orders & Dispatch section includes sample orders, packaging
