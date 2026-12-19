@@ -153,10 +153,11 @@ def present(s,old_stage,canonical,ai,sid,event='chat',direct=False):
         return canonical,None,'en-IN',False
     if event=='sandbox_published':
         return canonical,None,'en-IN',False
-    if event=='assistant_task':
+    if event in {'assistant_task','market_prices'}:
         # Localized task results already contain exact account facts or source evidence.
-        # A stats/search interruption is never a price or publishing approval.
-        return canonical,s.pop('_task_evidence',None),s.pop('_task_language','en-IN'),False
+        # A comparison can preserve an existing readback, but never grants one.
+        approval=event=='market_prices' and stage==old_stage and stage in {'price_confirm','final_confirm'} and bool(s.get('approval_voice')) and s.get('approval_language')==lang
+        return canonical,s.pop('_task_evidence',None),s.pop('_task_language','en-IN'),approval
     critical=stage in {'price_confirm','final_confirm'}
     if critical and event=='question' and stage==old_stage:
         # Answer the interruption without replaying the entire review.

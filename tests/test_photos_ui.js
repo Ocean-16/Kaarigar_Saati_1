@@ -47,6 +47,29 @@ async function setup(locale,framing=false){
   assert.equal(ui.get('savedPhotoViews').children.length,2);
  }
  let ui=await setup('en-IN');await ui.get('photoKeep').onclick();assert.equal(ui.requests.at(-1).body.selection,'original');
+ for(const [phrase,selection,voice] of [
+  ['I want to use original photo.','original',false],
+  ['I want to use the original image.','original',true],
+  ['Enhanced.','main',false],
+  ['Could you use the enhanced image?','main',true],
+  ['I’d like to go with the enhanced version.','main',true],
+ ]){
+  ui=await setup('en-IN');
+  await ui.context.send(phrase,{voice,expected_stage:'photo'});
+  assert.equal(ui.requests.length,2);
+  assert.equal(ui.requests[1].path,'/api/photo/approve');
+  assert.equal(ui.requests[1].body.selection,selection);
+  assert.equal(ui.requests[1].body.preview_id,ui.bundle.id);
+  assert.equal(vm.runInContext('state.stage',ui.context),'price');
+ }
+ ui=await setup('en-IN');
+ for(const phrase of ['How is the enhanced photo different?',"Don't use the original photo.",'Original or enhanced?']){
+  assert.equal(ui.window.saatiPhotos.command(phrase),null);
+ }
+ vm.runInContext('state.photo_preview=null',ui.context);
+ assert.equal(await ui.context.send('I want to use the original image.'),false);
+ assert.equal(ui.requests.length,1);
+ assert.ok(ui.get('error').textContent);
  ui=await setup('en-IN');ui.get('photoProductName').value='Blue bottle';ui.get('photoDescription').value='A blue bottle with a black strap.';
  ui.window.saatiPhotos.render();assert.equal(ui.get('photoDescription').value,'A blue bottle with a black strap.','a normal render preserves edits');
  await ui.get('photoApprove').onclick();assert.equal(ui.requests.at(-1).body.details.name,'Blue bottle');assert.equal(ui.requests.at(-1).body.details.description,'A blue bottle with a black strap.');

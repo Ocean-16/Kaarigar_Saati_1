@@ -6,7 +6,9 @@
  fetch('/photo-copy.json').then(r=>{if(!r.ok)throw Error('Photo copy unavailable');return r.json();}).then(data=>{copy=data;render();}).catch(()=>{});
  function image(kind,bundle){
   const figure=document.createElement('figure'),photo=document.createElement('img'),caption=document.createElement('figcaption'),download=document.createElement('a');
-  photo.src='/photo/'+bundle.files[kind];photo.alt=words()[kind]||kind;photo.loading='lazy';caption.textContent=words()[kind]||kind;
+  photo.src='/photo/'+bundle.files[kind];photo.alt=words()[kind]||kind;
+  photo.loading=kind==='original'||kind==='main'?'eager':'lazy';
+  caption.textContent=words()[kind]||kind;
   download.href=photo.src;download.download='saathi-'+kind+(kind==='cutout'?'.png':'.jpg');download.textContent=words().download||'Download';
   figure.append(photo,caption,download);return figure;
  }
@@ -15,6 +17,7 @@
   $('photoInstructions').textContent=w.instructions||'Show the whole product clearly in good light.';
   $('photoChoose').textContent=w.upload||'Choose a photo';$('sendPhoto').textContent=w.enhance||'Enhance photo';
   $('photoApprove').textContent=w.approve||'Use enhanced photos';$('photoKeep').textContent=w.keep||'Keep original instead';
+  $('photoCompareTitle').textContent=w.title||'Compare your product photos';
   if($('photoExtrasLabel'))$('photoExtrasLabel').textContent=w.extras||'More views';
   $('photoRetake').textContent=w.retake||'Take another photo';$('photoHelp').textContent=w.help||'Hear photo guidance';
   $('photoReview').hidden=!bundle||state.stage!=='photo';
@@ -24,6 +27,7 @@
    $('photoNameLabel').textContent=w.name_label||'Product name';$('photoDescriptionLabel').textContent=w.description_label||'Photo description';
    $('photoDescriptionNote').textContent=w.description_note||'';$('photoDescription').placeholder=w.description_placeholder||'';
    if(reviewId!==bundle.id){
+    $('photoExtras').open=false;
     $('photoProductName').value=state.product?.name||'';
     $('photoDescription').value=bundle.visual_description?.text||state.product?.description||'';reviewId=bundle.id;
    }
@@ -47,7 +51,7 @@
   enhancing=true;if(mode==='voice'&&resumeAfterCamera)voiceOn=true;render();
   const ok=await request('/api/photo/prepare',{image:chosen.split(',')[1]});
   enhancing=false;resetPhoto();render();
-  if(ok&&state.photo_preview)$('photoReview').scrollIntoView({block:'center'});
+  if(ok&&state.photo_preview)$('photoCompareTitle').scrollIntoView({block:'start'});
   if(ok&&state.photo_preview&&state.conversation_mode!=='questions'&&!$('conversation').hidden)window.saatiPhotoGuide?.();
   return ok;
  }
@@ -61,11 +65,19 @@
   if(!state.photo_preview||busy)return false;
   return request('/api/photo/reject',{preview_id:state.photo_preview.id,...extra});
  }
+ const photoChoice=/^(?:(?:yes|okay|ok)[, ]+)?(?:(?:i (?:want|would like) to|i'd like to|i wanna|can you|could you|would you) )?(?:please )?(?:(?:use|keep|pick|select|choose|go with) )?(?:(?:the|an?) )?(original|enhanced)(?: (?:photo|image|picture|version|one)s?)?(?:,? please)?$/;
  function command(text,extra){
-  if((window.saatiJourney?!window.saatiJourney.isProductContext(state):state.conversation_mode==='questions')||state.stage!=='photo'||!state.photo_preview)return null;
-  const value=text.trim().toLocaleLowerCase().replace(/[.!?।]+$/,'');
-  if([words().approve,'use enhanced','enhanced','enhanced photo','use enhanced photo','use the enhanced photo','yes','approve','confirm','use enhanced photos','हाँ','हां','जी हाँ','হয়','হয়','అవును'].includes(value))return approve('main',extra);
-  if([words().keep,'original','original photo','use the original','use original photo','use the original photo','keep original','use original','मूल फोटो रखें','मूल फोटो ही रखें','মূল ফটো ৰাখক','అసలు ఫోటో ఉంచండి'].includes(value))return approve('original',extra);
+  if((window.saatiJourney?!window.saatiJourney.isProductContext(state):state.conversation_mode==='questions')||state.stage!=='photo')return null;
+  const value=text.trim().toLocaleLowerCase().replace(/’/g,"'").replace(/\s+/g,' ').replace(/[.!?।]+$/,'');
+  const choice=photoChoice.exec(value)?.[1];
+  if(choice){
+   if(state.photo_preview)return approve(choice==='original'?'original':'main',extra);
+   $('error').textContent=words().instructions||'Take or choose a product photo first.';
+   return Promise.resolve(false);
+  }
+  if(!state.photo_preview)return null;
+  if([words().approve,'yes','approve','confirm','हाँ','हां','जी हाँ','হয়','হয়','అవును','ಹೌದು'].includes(value))return approve('main',extra);
+  if([words().keep,'मूल फोटो रखें','मूल फोटो ही रखें','মূল ফটো ৰাখক','అసలు ఫోటో ఉంచండి','ಮೂಲ ಫೋಟೋ ಬಳಸಿ'].includes(value))return approve('original',extra);
   if(['no','retake','take another photo','नहीं','नही','दोबारा फोटो','दूसरी फोटो लें','दोबारा फोटो लें','নহয়','নহয়','আকৌ ফটো তোলক','আন এখন ফটো তোলক','కాదు','మళ్లీ ఫోటో','మరో ఫోటో తీయండి'].includes(value))return reject(extra);
   return null;
  }

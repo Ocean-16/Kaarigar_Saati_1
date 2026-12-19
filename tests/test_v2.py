@@ -41,6 +41,30 @@ class V2Tests(unittest.TestCase):
             p={'name':'Basket','material':'Bamboo','category':'Basket'}; m=research(p)
             self.assertEqual(m['median'],350); self.assertEqual(len(m['items']),2)
             self.assertTrue(research(p)['cached']);self.assertEqual(research({'name':'Pottery'})['status'],'limit');self.assertEqual(post.call_count,1)
+    def test_market_broadens_one_empty_search_and_caches_both_queries(self):
+        product={'name':'Basket','material':'Thin bamboo strips woven by hand','category':'Basket'}
+        rows=[{'title':'Round Basket','price':'₹450','link':'https://example.com/basket'}]
+        with tempfile.TemporaryDirectory() as data, patch.dict(os.environ,{
+            'SAATI_DATA_DIR':data,'SERPER_API_KEY':'mock','SERPER_MAX_REQUESTS':'2'
+        }), patch('market.requests.post') as post:
+            post.return_value.status_code=200
+            post.return_value.json.side_effect=[{'shopping':[]},{'shopping':rows}]
+            comparison=research(product)
+            self.assertEqual(comparison['median'],450)
+            self.assertEqual(post.call_args.kwargs['json']['q'],'Basket India')
+            self.assertTrue(research(product)['cached'])
+            self.assertEqual(post.call_count,2)
+            self.assertEqual(research({'name':'Vase'})['status'],'limit')
+    def test_market_recognizes_a_joined_category_when_name_is_an_apology(self):
+        product={'name':'Sorry','material':'Silk','category':'Silksaris'}
+        row={'title':'Handwoven Silk Saree','price':'₹1,450','link':'https://example.com/saree'}
+        with tempfile.TemporaryDirectory() as data, patch.dict(os.environ,{
+            'SAATI_DATA_DIR':data,'SERPER_API_KEY':'mock','SERPER_MAX_REQUESTS':'2'
+        }), patch('market.requests.post') as post:
+            post.return_value.status_code=200
+            post.return_value.json.side_effect=[{'shopping':[]},{'shopping':[row]}]
+            self.assertEqual(research(product)['median'],1450)
+            self.assertEqual(post.call_args.kwargs['json']['q'],'silk sari India')
     def test_price_summary_and_sources_without_ai(self):
         s=initial()
         s.update(stage='photo',product={'name':'Basket','cost':200})

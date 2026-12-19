@@ -47,6 +47,12 @@ class QuestionFlowTests(unittest.TestCase):
     def test_without_provider_question_does_not_advance_form(self):
         self.ai.ready=False;self.s['stage']='collect:name';self.send('Who invented the telephone?')
         self.assertEqual(self.s['stage'],'collect:name');self.assertEqual(self.s['product'],{})
+    def test_apology_does_not_become_a_product_name(self):
+        self.s['stage']='collect:name'
+        self.send('Sorry.')
+        self.assertEqual(self.s['stage'],'collect:name')
+        self.assertEqual(self.s['product'],{})
+        self.ai.structured.assert_not_called()
     def test_plain_field_answer_still_uses_no_credits(self):
         self.send('sell a new product');self.send('This is a blue vase');self.send('Clay');self.send('My grandmother taught me how to make it')
         self.assertEqual(self.s['product']['story'],'My grandmother taught me how to make it');self.assertEqual(self.s['stage'],'collect:cost');self.ai.structured.assert_not_called()

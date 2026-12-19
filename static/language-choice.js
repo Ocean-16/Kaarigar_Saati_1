@@ -14,7 +14,7 @@
       denied:'Microphone unavailable. Choose a language below.',
       tap:'Tap the microphone to speak, or choose below.',
       privacy:'Up to 6 seconds of audio. Processed locally and discarded.',
-      skip:'Skip', stop:'Finish speaking', speak:'Say your language'
+      skip:'Skip', more:'More languages', stop:'Finish speaking', speak:'Say your language'
     },
     'hi-IN': {
       question:'आप किस भाषा में बात करना चाहेंगे?',
@@ -26,7 +26,7 @@
       denied:'माइक उपलब्ध नहीं है। नीचे भाषा चुनें।',
       tap:'बोलने के लिए माइक दबाएँ या नीचे चुनें।',
       privacy:'अधिकतम ६ सेकंड की आवाज़ यहीं जाँची और मिटा दी जाती है।',
-      skip:'छोड़ें', stop:'बोलना पूरा हुआ', speak:'अपनी भाषा बोलें'
+      skip:'छोड़ें', more:'और भाषाएँ', stop:'बोलना पूरा हुआ', speak:'अपनी भाषा बोलें'
     },
     'as-IN': {
       question:'আপুনি কোন ভাষাত কথা পাতিব বিচাৰে?',
@@ -38,7 +38,7 @@
       denied:'মাইক উপলব্ধ নহয়। তলত ভাষা বাছক।',
       tap:'কথা ক’বলৈ মাইক টিপক বা তলত বাছক।',
       privacy:'সৰ্বাধিক ছয় ছেকেণ্ডৰ মাত ইয়াতে পৰীক্ষা কৰি মচি পেলোৱা হয়।',
-      skip:'এৰক', stop:'কোৱা হ’ল', speak:'ভাষাৰ নাম কওক'
+      skip:'এৰক', more:'অধিক ভাষা', stop:'কোৱা হ’ল', speak:'ভাষাৰ নাম কওক'
     },
     'te-IN': {
       question:'మీరు ఏ భాషలో మాట్లాడాలనుకుంటున్నారు?',
@@ -50,7 +50,7 @@
       denied:'మైక్ అందుబాటులో లేదు. కింద భాష ఎంచుకోండి.',
       tap:'మాట్లాడటానికి మైక్ నొక్కండి లేదా కింద ఎంచుకోండి.',
       privacy:'ఆరు సెకన్ల వరకు ఆడియోను ఇక్కడే పరిశీలించి తొలగిస్తాము.',
-      skip:'దాటవేయి', stop:'మాట్లాడటం ముగించండి', speak:'మీ భాష చెప్పండి'
+      skip:'దాటవేయి', more:'మరిన్ని భాషలు', stop:'మాట్లాడటం ముగించండి', speak:'మీ భాష చెప్పండి'
     },
     'kn-IN': {
       question:'ನೀವು ಯಾವ ಭಾಷೆಯಲ್ಲಿ ಮಾತನಾಡಲು ಬಯಸುತ್ತೀರಿ?',
@@ -62,7 +62,7 @@
       denied:'ಮೈಕ್ರೊಫೋನ್ ಲಭ್ಯವಿಲ್ಲ. ಕೆಳಗೆ ಭಾಷೆ ಆಯ್ಕೆ ಮಾಡಿ.',
       tap:'ಮಾತನಾಡಲು ಮೈಕ್ರೊಫೋನ್ ಒತ್ತಿ ಅಥವಾ ಕೆಳಗೆ ಆಯ್ಕೆ ಮಾಡಿ.',
       privacy:'ಆರು ಸೆಕೆಂಡುಗಳವರೆಗಿನ ಧ್ವನಿಯನ್ನು ಇಲ್ಲಿಯೇ ಸಂಸ್ಕರಿಸಿ ಅಳಿಸಲಾಗುತ್ತದೆ.',
-      skip:'ಬಿಟ್ಟುಬಿಡಿ', stop:'ಮಾತು ಮುಗಿಸಿ', speak:'ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಹೇಳಿ'
+      skip:'ಬಿಟ್ಟುಬಿಡಿ', more:'ಇನ್ನಷ್ಟು ಭಾಷೆಗಳು', stop:'ಮಾತು ಮುಗಿಸಿ', speak:'ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಹೇಳಿ'
     }
   };
   const allLanguages={'en-IN':'English','as-IN':'অসমীয়া','bn-IN':'বাংলা','brx-IN':'बड़ो','doi-IN':'डोगरी','gu-IN':'ગુજરાતી','hi-IN':'हिन्दी','kn-IN':'ಕನ್ನಡ','ks-IN':'کٲشُر','kok-IN':'कोंकणी','mai-IN':'मैथिली','ml-IN':'മലയാളം','mni-IN':'Manipuri','mr-IN':'मराठी','ne-IN':'नेपाली','or-IN':'ଓଡ଼ିଆ','pa-IN':'ਪੰਜਾਬੀ','sa-IN':'संस्कृतम्','sat-IN':'Santali','sd-IN':'سنڌي','ta-IN':'தமிழ்','te-IN':'తెలుగు','ur-IN':'اردو'};
@@ -239,6 +239,7 @@
     $('languageSupport').textContent=availability[locale];
     $('languagePrivacy').textContent=words.privacy;
     $('skipLanguage').textContent=words.skip;
+    $('moreLanguagesLabel').textContent=words.more;
     status('prompt');
     dialog.showModal();
     if(document.body.dataset.hosted){$('languagePrivacy').textContent=({'hi-IN':'ब्राउज़र आवाज़ को ऑनलाइन संसाधित कर सकता है।','as-IN':'ব্ৰাউজাৰে মাত অনলাইনত প্ৰক্ৰিয়া কৰিব পাৰে।','te-IN':'బ్రౌజర్ వాయిస్‌ను ఆన్‌లైన్‌లో ప్రాసెస్ చేయవచ్చు.'})[locale]||'Your browser may process the spoken language name online.';}

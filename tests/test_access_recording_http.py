@@ -186,7 +186,10 @@ class RecordedCodeHTTPTests(unittest.TestCase):
     def test_photo_review_then_approval_and_private_downloads_without_llm_calls(self):
         from test_product_images import fixture
         encoded,mask=fixture();client,state=self.photo_client()
-        with patch('product_images.background_mask',return_value=mask),patch('lyzr.Lyzr.chat') as chat,patch('lyzr.Lyzr.image_asset') as assets,patch('engine.research',return_value={'status':'unconfigured','items':[]}) as search:
+        source='https://example.com/basket'
+        market={'status':'ok','items':[{'name':'Bamboo Basket','price':400,'url':source}],
+                'low':400,'high':400,'median':400,'retrieved_at':'2026-12-20T00:00:00Z'}
+        with patch('product_images.background_mask',return_value=mask),patch('lyzr.Lyzr.chat') as chat,patch('lyzr.Lyzr.image_asset') as assets,patch('engine.research',return_value=market) as search:
             for locale in ('en-IN','hi-IN','as-IN','te-IN'):
                 # Replacing the pending preview must delete the previous files.
                 old=state.get('photo_preview')
@@ -204,14 +207,34 @@ class RecordedCodeHTTPTests(unittest.TestCase):
             self.assertEqual(other.get(self.base+'/photo/'+bundle['files']['main']).status_code,404)
             bad=self.photo_post(client,'approve',state,preview_id='old-preview')
             self.assertEqual(bad.status_code,409);search.assert_not_called()
-            response=self.photo_post(client,'approve',state,preview_id=bundle['id'],selection='main')
+            response=self.photo_post(client,'approve',state,preview_id=bundle['id'],selection='main',language='en-IN')
             self.assertEqual(response.status_code,200,response.text);approved=response.json()
             self.assertEqual(approved['stage'],'price');self.assertIsNone(approved['photo_preview'])
             self.assertEqual(approved['product']['photo'],bundle['files']['main'])
             self.assertEqual(len(approved['product']['photos']),3)
+            self.assertNotIn('price',approved['product'])
+            self.assertIn('Suggested selling price: 400 rupees per item.',approved['reply'])
+            self.assertIn(source,approved['history'][-1]['evidence'])
+            self.assertTrue(approved['history'][-1]['market_matches'])
             self.assertEqual(search.call_count,1);chat.assert_not_called();assets.assert_not_called()
             retry=self.photo_post(client,'approve',state,preview_id=bundle['id'])
             self.assertEqual(retry.status_code,409);self.assertEqual(search.call_count,1)
+            confirmed_price=client.post(self.base+'/api/chat',json={
+                'message':'380','language':'en-IN','expected_revision':approved['revision']
+            }).json()
+            self.assertEqual(confirmed_price['product']['price'],380)
+            self.assertEqual(confirmed_price['stage'],'price_confirm')
+            review=client.post(self.base+'/api/chat',json={
+                'message':'yes','language':'en-IN','expected_revision':confirmed_price['revision']
+            }).json()
+            self.assertEqual(review['stage'],'final_confirm')
+            comparison=client.post(self.base+'/api/chat',json={
+                'message':'check market prices','language':'en-IN','expected_revision':review['revision']
+            }).json()
+            self.assertEqual(comparison['stage'],'final_confirm')
+            self.assertEqual(comparison['product']['price'],380)
+            self.assertTrue(comparison['history'][-1]['market_matches'])
+            self.assertIn(source,comparison['history'][-1]['evidence'])
 
     def test_photo_retake_quality_failure_and_keep_original(self):
         from test_product_images import fixture

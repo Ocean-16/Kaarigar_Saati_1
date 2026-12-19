@@ -4,7 +4,7 @@ from assistant_tasks import task_reply,words
 from lyzr import LyzrError
 
 QUESTION=re.compile(r'\?|^\s*(?:(?:please|saathi|hi|hey|and|also)[, ]+)?(?:how|why|what|where|when|who|which|can you|could you|would you|do you|are you|is it|tell me|explain|help me|suggest|recommend|kya|kyun|kaise|kaun|batao|bataiye)\b|क्या|क्यों|कहाँ|कैसे|कौन|बताइए|बताओ|समझाइए|কিয়|কেনেকৈ|কোন|কি হয়|ক’ত|বুজাই|কওক|ఎందుకు|ఎలా|ఏమిటి|ఎవరు|చెప్పండి|వివరించ',re.I)
-UNCERTAIN=re.compile(r"(?:i (?:do not|don't|dont) know|not sure|no idea|i need help|help|मुझे (?:नहीं|नही) (?:पता|बता)|पता नहीं|मालूम नहीं|समझ नहीं आया|mujhe nahi pata|nahi pata|নাজানো|মই নাজানো|తెలియదు|నాకు తెలియదు)[.!?। ]*",re.I)
+UNCERTAIN=re.compile(r"(?:i (?:do not|don't|dont) know|not sure|no idea|sorry|i(?:['’]m| am) sorry|i need help|help|मुझे (?:नहीं|नही) (?:पता|बता)|पता नहीं|मालूम नहीं|समझ नहीं आया|mujhe nahi pata|nahi pata|নাজানো|মই নাজানো|తెలియదు|నాకు తెలియదు)[.!?। ]*",re.I)
 CAPABILITIES=re.compile(r'what (?:can|do) you do|how can you help|who are you|आप.*क्या.*कर सकते|आप.*कौन|तुम.*कौन|aap.*kya.*kar|সাহায্য.*পাৰ|আপুনি কোন|మీరెవరు|మీరు.*సహాయం',re.I)
 CANCEL_INTENT_INSTRUCTIONS=(
     'In any language, return intent "cancel" only when the current message clearly asks to discard '

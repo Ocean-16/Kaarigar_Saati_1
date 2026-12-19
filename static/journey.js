@@ -82,7 +82,12 @@
    const status=document.createElement('span');status.id='journeyState'+i;status.className='journey-state';
    li.append(art,label,status);list.append(li);
   });
-  $('journeyHear').onclick=()=>window.saatiJourneyGuide?.();mounted=true;
+  $('journeyHear').onclick=()=>{
+   const details=$('journeyDisclosure');
+   if(details)details.open=true;
+   window.saatiJourneyGuide?.();
+  };
+  mounted=true;
  }
  function render(s,options={}){
   const host=$('productJourney'),slot=$('journeySlot');if(!host||!slot)return;
@@ -99,7 +104,10 @@
   $('journeyEyebrow').textContent=w.eyebrow;$('journeyTitle').textContent=view.published?w.published:w.title;
   $('journeyProgress').textContent=summary;$('journeyHint').textContent=instruction;
   $('journeyNumber').textContent=view.published?'✓':String(view.current+1);
-  $('journeyCurrent').textContent=view.published?w.published:view.paused?w.paused:w.steps[view.current];
+  const current=view.published?w.published:view.paused?w.paused:w.steps[view.current];
+  $('journeyCurrent').textContent=current;
+  if($('journeySummaryStep'))$('journeySummaryStep').textContent=current;
+  if($('journeySummaryProgress'))$('journeySummaryProgress').textContent=summary;
   const target=view.published?'journeyStep4':'journeyStep'+view.current;
   lastDescription=[[summary,'journeyProgress','progress-'+view.completed],[instruction,target,clip]];
   for(let i=0;i<5;i++){

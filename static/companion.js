@@ -55,6 +55,13 @@
  const home=() => !$('welcome').hidden;
  const toolbar=document.querySelector('.guidance-toolbar');
  const marketLink=document.querySelector('.studio-market-link');
+ const compactScreen=window.matchMedia?.('(max-width: 800px), (max-width: 960px) and (max-height: 550px)');
+ if(compactScreen){
+  const disclosures=document.querySelectorAll('details.compact-disclosure');
+  const fitDisclosures=()=>{for(const details of disclosures)details.open=!compactScreen.matches;};
+  fitDisclosures();
+  compactScreen.addEventListener('change',fitDisclosures);
+ }
  main.value=$('accountLanguage').value;
  // Dispatch to the visible screen only so a change starts at most one narration.
  main.addEventListener('change',()=>{

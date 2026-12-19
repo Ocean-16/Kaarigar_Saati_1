@@ -236,7 +236,8 @@ class Handler(BaseHTTPRequestHandler):
                         if selection not in ('main','original'):raise ValueError('Invalid image selection.')
                         restore_photos(db,self.actor,bundle['files'].values())
                         reply,evidence=photo_workflow.accept(s,bundle,UPLOADS,Lyzr(),self.actor,selection,body.get('details'))
-                        photo_workflow.append_reply(s,'[Product photo approved]',reply,locale,evidence)
+                        photo_workflow.append_reply(s,'[Product photo approved]',reply,locale,evidence,
+                                                   market_matches=bool((s.get('market') or {}).get('items')))
                     else:
                         s.pop('photo_preview',None);reply=w['rejected']
                         photo_workflow.append_reply(s,'[Product photo rejected]',reply,locale)
@@ -922,6 +923,8 @@ class Handler(BaseHTTPRequestHandler):
                 # Every response gets a new revision, even errors that retain the draft.
                 s['revision']=revision+1
                 entry={'role':'assistant','text':reply,'language':spoken_lang}
+                if (event=='market_prices' or old_stage=='photo' and s['stage']=='price') and (s.get('market') or {}).get('items'):
+                    entry['market_matches']=True
                 sources=s.pop('_sources',None)
                 if sources:evidence='\n\n'.join(filter(None,[evidence,sources]))
                 if evidence: entry['evidence']=evidence
